@@ -1083,7 +1083,6 @@ async function loadSettings() {
     const hl = cfg.health || {};
     $("s-h-frozen").value = hl.restartFrozenMinutes ?? 5; $("s-h-mem").value = hl.memoryLimitGB || 0; $("s-h-pause").value = hl.pauseEmptyMinutes || 0;
     const nd = cfg.newsToDiscord || {}; $("s-nd-on").checked = !!nd.on; $("s-nd-feed").value = nd.feed || ""; $("s-nd-hook").value = nd.webhook || ""; $("s-nd-ping").value = nd.mention || "";
-    const sk = cfg.starterKit || {}; $("s-k-on").checked = !!sk.on; $("s-k-items").value = sk.items || ""; $("s-k-pals").value = sk.pals || ""; $("s-k-msg").value = sk.message || "";
     const sp = cfg.statusPage || {}; $("s-p-on").checked = !!sp.on; $("s-p-names").checked = !!sp.showNames; $("s-p-inv").value = sp.invite || ""; $("s-p-addr").value = sp.address || ""; $("s-p-rules").value = sp.rules || "";
     const al = cfg.allowList || {}; $("s-a-on").checked = !!al.on; $("s-a-msg").value = al.message || "";
     const b = cfg.broadcasts || {};
@@ -1108,7 +1107,6 @@ $("setform").addEventListener("submit", async (e) => {
   c.events = $("s-ev").value;
   c.health = { restartFrozenMinutes: parseInt($("s-h-frozen").value, 10) || 0, memoryLimitGB: parseFloat($("s-h-mem").value) || 0, pauseEmptyMinutes: parseInt($("s-h-pause").value, 10) || 0 };
   c.newsToDiscord = { on: $("s-nd-on").checked, feed: $("s-nd-feed").value.trim(), webhook: $("s-nd-hook").value.trim(), mention: $("s-nd-ping").value.trim() };
-  c.starterKit = { on: $("s-k-on").checked, items: $("s-k-items").value.trim(), pals: $("s-k-pals").value.trim(), message: $("s-k-msg").value.trim() };
   c.statusPage = { on: $("s-p-on").checked, showNames: $("s-p-names").checked, invite: $("s-p-inv").value.trim(), address: $("s-p-addr").value.trim().slice(0, 100), rules: $("s-p-rules").value.slice(0, 3000) };
   c.allowList = { on: $("s-a-on").checked, message: $("s-a-msg").value.trim() };
   c.broadcasts = { enabled: $("s-m-on").checked, messages: lines($("s-m-list").value), everyMinutes: parseInt($("s-m-every").value, 10) || 0, welcome: $("s-m-welcome").value.trim() };

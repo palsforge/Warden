@@ -30,7 +30,6 @@ var schema = []string{
 	`ALTER TABLE users ADD COLUMN totp TEXT`,
 	`ALTER TABLE samples ADD COLUMN cpu REAL`,
 	`CREATE TABLE IF NOT EXISTS api_keys (name TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL, role TEXT NOT NULL, created INTEGER, last_used INTEGER, by TEXT)`,
-	`CREATE TABLE IF NOT EXISTS kits (user_id TEXT PRIMARY KEY, given INTEGER)`,
 	`CREATE TABLE IF NOT EXISTS allowed (user_id TEXT PRIMARY KEY, added INTEGER, by TEXT)`,
 	`ALTER TABLE samples ADD COLUMN mem REAL`,
 	`ALTER TABLE samples ADD COLUMN netin REAL`,
@@ -393,18 +392,6 @@ func (s *Store) AllowList() ([]map[string]any, error) {
 		out = append(out, map[string]any{"userId": id, "name": name, "added": added, "by": by})
 	}
 	return out, rows.Err()
-}
-
-// KitGiven says whether a player already had their starter kit.
-func (s *Store) KitGiven(userID string) bool {
-	var n int
-	s.DB.QueryRow(`SELECT COUNT(*) FROM kits WHERE user_id=?`, userID).Scan(&n)
-	return n > 0
-}
-
-// MarkKit records that a player got their starter kit.
-func (s *Store) MarkKit(userID string) {
-	s.DB.Exec(`INSERT OR IGNORE INTO kits(user_id, given) VALUES(?,?)`, userID, time.Now().Unix())
 }
 
 // Known says whether Warden has seen a player before now (in the roster).

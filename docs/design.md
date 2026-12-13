@@ -23,7 +23,7 @@ for now: the project is too new; Smart App Control blocks unsigned programs).
 | Frozen-server and memory restarts (capped), save watchdog, auto-pause when empty | done |
 | Game settings editor, presets, import/export, Engine.ini, weekly events | done |
 | Mods: scan, mistakes, on/off, zip install, update hold while mods are on | done |
-| PalDefender: guilds, bases, inventories, give items/Pals, starter kits, cheat logs, IP bans | done |
+| PalDefender: guilds, bases, inventories, give items/Pals, cheat logs, IP bans | done |
 | Messages, welcomes, join/leave alerts, live Discord status, public status page | done |
 | Commands page; logs viewer (IPs masked); setup check with exposure check | done |
 | Install from nothing (SteamCMD + server); Docker sidecar; double-click setup | done |

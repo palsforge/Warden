@@ -164,7 +164,7 @@ The first release candidate. Warden has run a live Palworld community server on 
 **Players and community**
 - Who's on, everyone who has played, kick / ban / unban (game and PalDefender lists), notes,
   allow-list, a fast-levelling flag, a map with bases and last known positions.
-- With PalDefender: inventories, Pals, guilds, giving items or Pals, starter kits, cheat logs.
+- With PalDefender: inventories, Pals, guilds, giving items or Pals, cheat logs.
 - Server messages and welcomes, weekly events (e.g. double-XP weekends), join/leave alerts,
   a live Discord status message, a public read-only status page.
 

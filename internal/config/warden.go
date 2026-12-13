@@ -40,7 +40,6 @@ type Warden struct {
 	// Allow-list: when on, players who aren't on Warden's list are kicked as they join.
 	AllowList AllowList `json:"allowList"`
 	// Items and Pals every new player gets once (needs PalDefender).
-	StarterKit StarterKit `json:"starterKit"`
 	// NewsToDiscord posts new entries of a news feed (e.g. the server's website news) to Discord.
 	NewsToDiscord feedpost.Config `json:"newsToDiscord"`
 	// A read-only status page on its own port (127.0.0.1:8284), for warden remote public on.
@@ -56,36 +55,6 @@ type StatusPage struct {
 	Invite    string `json:"invite"`    // a link shown on the page, e.g. a Discord invite
 	Address   string `json:"address"`   // how players join directly, e.g. play.example.com:8211 (shown as is)
 	Rules     string `json:"rules"`     // one per line
-}
-
-// StarterKit is given once to each player the first time Warden sees them.
-type StarterKit struct {
-	On      bool   `json:"on"`
-	Items   string `json:"items"`   // "PalSphere:10, Money:5000" (game item IDs and counts)
-	Pals    string `json:"pals"`    // "Anubis:10, SheepBall:1" (game Pal IDs and levels)
-	Message string `json:"message"` // sent to the player when it arrives
-}
-
-var kitRe = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}:[0-9]{1,6}$`)
-
-// ParseKit reads "ID:number, ID:number" into pairs.
-func ParseKit(s string) ([][2]string, error) {
-	var out [][2]string
-	for _, part := range strings.Split(s, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-		if !kitRe.MatchString(part) {
-			return nil, fmt.Errorf("%q should look like PalSphere:10 (a game ID, a colon, a number)", part)
-		}
-		kv := strings.SplitN(part, ":", 2)
-		out = append(out, [2]string{kv[0], kv[1]})
-	}
-	if len(out) > 30 {
-		return nil, errors.New("a starter kit holds at most 30 entries")
-	}
-	return out, nil
 }
 
 // AllowList is the join gate.
@@ -195,12 +164,6 @@ func (w *Warden) Check() error {
 		if p, err := url.Parse(u); err != nil || (p.Hostname() != "127.0.0.1" && p.Hostname() != "localhost") {
 			bad = append(bad, "PalDefender's address must be on this machine (http://127.0.0.1:17993)")
 		}
-	}
-	if _, err := ParseKit(w.StarterKit.Items); err != nil {
-		bad = append(bad, "starter kit items: "+err.Error())
-	}
-	if _, err := ParseKit(w.StarterKit.Pals); err != nil {
-		bad = append(bad, "starter kit Pals: "+err.Error())
 	}
 	if v := w.StatusPage.Invite; v != "" && !strings.HasPrefix(v, "https://") {
 		bad = append(bad, "the status page's link must start with https://")

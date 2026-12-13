@@ -321,7 +321,7 @@ player names, IDs, IPs, chat or save data, by its own docs).
 | 1 | Allow-list / maintenance lockdown | **Done** (Warden's own list, kick on join; lockdown = turn it on) |
 | 2 | Frozen-server restart, RAM threshold | **Done** (capped at 3 automatic restarts per 6 h) |
 | 3 | Inventory, Pals, guilds, bases | **Done through PalDefender**; save parser for servers without it: not started |
-| 4 | Give items / Pals | **Done through PalDefender**, with starter kits |
+| 4 | Give items / Pals | **Done through PalDefender** |
 | 6 | Richer map | **Partly**: bases, offline positions; Alpha Pals and landmarks not started |
 | 7 | Discord | **Partly**: join/leave alerts, live status message; command bot and chat relay not started |
 | 8 | Character migration / host-save fix | Not started |
@@ -372,7 +372,7 @@ two, **L** = more.
    Cheapest path: PalDefender REST (`/items`, `/pals`, `/guilds`, `/progression`) which Warden
    already talks to (**M**); a save parser for servers without PD is **L** (Oodle-compressed 1.0
    saves, format drift after updates).
-4. **Game-master actions: give items / Pals / eggs / XP / tech, kits, starter kits.** PDF, PSV, UIT,
+4. **Game-master actions: give items / Pals / eggs / XP / tech, kits.** PDF, PSV, UIT,
    PBX, MYS, PSG (sponsor). Through PalDefender's REST `give/*` endpoints with role checks and
    audit. **M**.
 5. **Mod sources and loaders: one-click UE4SS / PalSchema / PalDefender install and update,

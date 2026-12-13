@@ -23,7 +23,7 @@ complete admin tool without it, and turns on more when it finds it.
 | **Runs on** | Windows, Linux and Docker | Windows servers (PalDefender is a Windows plugin) |
 | **Server** | Restarts, game updates, crash recovery, nightly routine | Same |
 | **Backups and settings** | Checked backups, one-click restore, every setting explained | Same |
-| **Players** | Who has joined, time played, notes, kick, ban, allow-list | Plus each player's inventory, Pals and progression, gifts and starter kits |
+| **Players** | Who has joined, time played, notes, kick, ban, allow-list | Plus each player's inventory, Pals and progression, gifts |
 | **Map and guilds** | Where players are | Plus guilds and their bases |
 | **Discord** | Alerts, commands, news, weekly events | Plus in-game chat in both directions |
 
