@@ -73,7 +73,10 @@ func subcommand(args []string) bool {
 		err = sftpSetup(args[1:])
 	case "adduser":
 		err = addUserCmd(args[1:])
-	case "pair":
+	case "pair": // the phone app isn't released: hidden unless WARDEN_PHONE_APP=1
+		if !web.PhoneAppOn() {
+			return false // not a command, as far as anyone can tell
+		}
 		err = pairCmd(args[1:])
 	case "help", "-h", "--help":
 		fmt.Print(usage)
@@ -100,8 +103,6 @@ const usage = `Palsforge Warden: an admin panel for a Palworld dedicated server.
   warden remote public on|off        put the read-only status page on the internet (Tailscale Funnel)
   warden remote on|off [-data <dir>] let remote admins sign in over your Tailscale network (never the internet);
                                      -data: the folder Warden runs with, if not the default
-  warden pair [-user <name>]         make a one-time code (10 minutes) to pair the Warden phone app; without
-                                     -user the phone acts as the owner, as on this machine
 
 Options: -data <folder> (Warden's own data), -listen 127.0.0.1:<port> (local, no sign-in),
 -admin-listen 127.0.0.1:<port> (remote admins, sign-in), -check.

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Add Warden to your phone's home screen.** The panel now has an icon and opens full-screen
+  (Share → Add to Home Screen on an iPhone, menu → Install app on Android).
+- The phone-pairing feature that shipped in 1.0.0 is now switched off by default, and the
+  Phones tab and `warden pair` are hidden with it.
+
 ## 1.0.0 (2026-12-12)
 
 The first public release. The entries below include the changes made during development, newest first.
@@ -69,8 +76,7 @@ The first public release. The entries below include the changes made during deve
   start/stop/restart, backups, logs, game settings and mods, but never accounts, keys, files,
   restores or Warden's own settings. Tokens are stored hashed and checked in constant time;
   wrong codes are limited and logged; the Phones list shows each phone and when it was last
-  seen, and revoking (or removing the account) stops it at once. Still Tailscale only. The
-  contract is [docs/api-mobile.md](docs/api-mobile.md).
+  seen, and revoking (or removing the account) stops it at once. Still Tailscale only.
 
 - **Discord commands**: a slash-command bot in your own Discord server. /status for everyone;
   /players, /announce and /kick for the roles you map to Moderator; /ban, /save, /backup,

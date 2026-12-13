@@ -16,7 +16,7 @@ import (
 	"github.com/palsforge/warden/internal/auth"
 )
 
-// MobileAPIVersion is the version of the phone app's contract (docs/api-mobile.md). It goes up
+// MobileAPIVersion is the version of the phone app's contract. It goes up
 // only when a change would break an app built for the previous version.
 const MobileAPIVersion = 1
 
@@ -79,7 +79,7 @@ func (s *Server) has(needs string) bool {
 	return true
 }
 
-// features is what this role may use on this server, by name (docs/api-mobile.md lists them).
+// features is what this role may use on this server, by name.
 func (s *Server) features(role string) []string {
 	out, seen := []string{}, map[string]bool{}
 	for _, m := range mobileRoutes {
@@ -165,7 +165,15 @@ func qrDataURI(text string) string {
 	return b.String()
 }
 
+// PhoneAppOn says whether the phone-pairing feature is switched on. It is OFF unless
+// WARDEN_PHONE_APP=1: the phone app is not released yet, so nothing about pairing is reachable,
+// shown in the panel or listed in the help until someone turns it on.
+func PhoneAppOn() bool { return os.Getenv("WARDEN_PHONE_APP") == "1" }
+
 func (s *Server) phoneRoutes(mux *http.ServeMux) {
+	if !PhoneAppOn() {
+		return
+	}
 	// Pairing: the one mobile route with no session. The code is the proof; wrong codes are
 	// limited (auth.Pair) and audited.
 	mux.HandleFunc("POST /api/mobile/pair", func(w http.ResponseWriter, r *http.Request) {

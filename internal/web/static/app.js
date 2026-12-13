@@ -72,7 +72,7 @@ function signedIn(out) {
   $("adminsnav").hidden = me.role !== "owner";
   $("settingsnav").hidden = me.role !== "owner";
   $("filesnav").hidden = me.role !== "owner";
-  $("phonesnav").hidden = me.role === "moderator";
+  $("phonesnav").hidden = me.role === "moderator" || !me.phoneApp; // the phone app isn't released: the tab only shows when the server turns it on
   for (const id of ["b-save", "b-shutdown"]) $(id).hidden = me.role === "moderator";
   for (const e of document.querySelectorAll(".admin-only")) e.hidden = me.role === "moderator";
   api("/api/server").then(() => { $("servernav").hidden = false; $("backupsnav").hidden = false; $("logsnav").hidden = me.role === "moderator"; $("gamenav").hidden = me.role === "moderator"; $("modsnav").hidden = me.role === "moderator"; }).catch(() => {});
@@ -1202,7 +1202,7 @@ $("f-file").addEventListener("change", async () => {
 function route() {
   const v = (location.hash.replace("#/", "") || "dash");
   const vv = v.split("?")[0];
-  const view = ["commands", "players", "activity", "admins", "server", "backups", "settings", "logs", "game", "map", "mods", "guilds", "player", "files", "phones"].includes(vv) ? vv : "dash";
+  const view = ["commands", "players", "activity", "admins", "server", "backups", "settings", "logs", "game", "map", "mods", "guilds", "player", "files", "phones"].includes(vv) && !(vv === "phones" && $("phonesnav").hidden) ? vv : "dash";
   for (const s of document.querySelectorAll(".view")) s.hidden = s.id !== `view-${view}`;
   for (const a of document.querySelectorAll(".side a")) a.classList.toggle("on", a.dataset.view === view);
   if (view === "players") loadRoster();

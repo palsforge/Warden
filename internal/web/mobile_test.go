@@ -15,6 +15,32 @@ import (
 	"github.com/palsforge/warden/internal/store"
 )
 
+func init() { os.Setenv("WARDEN_PHONE_APP", "1") } // the phone feature is off unless this is set; these tests are about it
+
+// TestPhoneFeatureIsOffByDefault: with the switch off nothing about pairing is reachable or shown.
+func TestPhoneFeatureIsOffByDefault(t *testing.T) {
+	t.Setenv("WARDEN_PHONE_APP", "")
+	c, _, au := setup(t)
+	au.AddUser("owner1", "correct horse battery", auth.Owner)
+	signIn(t, c, "owner1")
+	_, me := c.do("GET", "/api/me", nil, false)
+	if me["phoneApp"] != false {
+		t.Fatalf("/api/me should say the phone app is off: %v", me)
+	}
+	for _, p := range []string{"/api/mobile/info", "/api/mobile/devices"} {
+		if st, _ := c.do("GET", p, nil, false); st != 404 {
+			t.Fatalf("GET %s with the phone feature off: got %d, want 404", p, st)
+		}
+	}
+	// POST to a route that isn't there: the static file server answers 404 or 405
+	if st, _ := c.do("POST", "/api/mobile/pair-code", map[string]string{}, true); st != 404 && st != 405 {
+		t.Fatalf("pair-code with the phone feature off: got %d, want 404 or 405", st)
+	}
+	if st, _ := c.bearer("POST", "/api/mobile/pair", "", `{"code":"AAAA-AAAA","device_name":"x"}`); st != 404 && st != 405 {
+		t.Fatalf("pair with the phone feature off: got %d, want 404 or 405", st)
+	}
+}
+
 // bearer calls the API as a phone: a token, no cookie, no CSRF.
 func (c *client) bearer(method, path, tok, body string) (int, map[string]any) {
 	req, _ := http.NewRequest(method, c.base+path, strings.NewReader(body))

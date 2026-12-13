@@ -69,10 +69,9 @@ On Linux and Docker the PalDefender extras stay off and everything in the "On it
   the server is stopped (Palworld rewrites its settings when it shuts down).
 - **Night mode by default:** the panel is dark unless you pick Light or Follow system (top bar);
   each browser remembers its choice.
-- **Phone app pairing:** Phones → Pair a phone (or `warden pair` on the server) shows a one-time
-  code and QR code, valid 10 minutes. The paired phone acts as your account over Tailscale,
-  appears in the Phones list with when it was last seen, and stops at once when revoked. The API
-  it uses is in [docs/api-mobile.md](docs/api-mobile.md).
+- **On your phone:** the panel works in your phone's browser over Tailscale (tables turn into
+  cards, graphs stay readable) and can be added to the home screen (Share → Add to Home Screen on
+  an iPhone, menu → Install app on Android) so it opens full-screen with its own icon.
 - **API keys for bots and websites:** `Authorization: Bearer wk_…` on the administration port; a
   key is a moderator or admin (never the owner), revocable at once, and in the activity log.
 - **Several worlds:** name them, switch between them, or start a fresh one (a new season) while
@@ -121,8 +120,8 @@ On Linux and Docker the PalDefender extras stay off and everything in the "On it
 Install [Tailscale](https://tailscale.com) on the server and on their devices, then run
 `warden remote on`: the administration port (sign-in required) appears on your Tailscale network
 only, at port 8443. The no-sign-in local panel is never published. `warden remote off` takes it
-away again. With remote access on, **Phones → Pair a phone** pairs the Warden phone app the same
-way (the phone must be on your Tailscale network too).
+away again. With remote access on, open the panel from your phone's browser the same way (the
+phone must be on your Tailscale network too).
 
 **Already have a watchdog script or service?** In Settings choose "Another program runs it", give
 the command that starts it, and (if your script stops when a file exists) that file. Warden then

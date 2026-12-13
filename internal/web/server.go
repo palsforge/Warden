@@ -165,7 +165,7 @@ func secure(next http.Handler) http.Handler {
 			return
 		}
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
@@ -369,12 +369,21 @@ func (s *Server) BotCall(ctx context.Context, role, who, method, path string, bo
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	sub, _ := fs.Sub(staticFiles, "static")
+	mux.HandleFunc("GET /manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) { // lets a phone add the panel to its home screen
+		b, err := fs.ReadFile(sub, "manifest.webmanifest")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/manifest+json")
+		w.Write(b)
+	})
 	mux.Handle("GET /", http.FileServerFS(sub))
 	s.desktopRoutes(mux) // the Windows desktop app's one-time sign-in (desktop.go)
 
 	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) {
 		if ses := s.session(r); ses != nil {
-			writeJSON(w, 200, map[string]any{"user": ses.User, "csrf": ses.CSRF, "local": onLocalPort(r)})
+			writeJSON(w, 200, map[string]any{"user": ses.User, "csrf": ses.CSRF, "local": onLocalPort(r), "phoneApp": PhoneAppOn()})
 			return
 		}
 		n, _ := s.Auth.UserCount()

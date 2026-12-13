@@ -46,11 +46,8 @@ exactly two ways **(decided 2026-11-19)**:
 2. **Remote administration:** the same panel as a **web page reached over Tailscale only**
    (`tailscale serve`, HTTPS, visible only on the admin's own tailnet).
 
-**Phone app:** a native phone app, released separately, is a client of the same
-panel over the same Tailscale path, never a third way in: the owner or an admin pairs it with a
-one-time code (Phones → Pair a phone, or `warden pair`), and it then calls the panel's JSON API
-with its own revocable token, as that account, limited to a phone-safe list of routes. The
-contract is [api-mobile.md](api-mobile.md). The web page still works in a phone's browser too.
+**Phones:** the panel works in a phone's browser over the same Tailscale path, never a third
+way in, and can be added to the home screen so it opens full-screen with its own icon.
 
 ```
  warden.exe window (local) ─┐                  ┌─ Palworld REST API (127.0.0.1:8212, never exposed)
