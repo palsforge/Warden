@@ -49,7 +49,6 @@
     <a href="#/logs" data-view="logs" id="logsnav" hidden>Logs</a>
     <span class="navhead">Admin</span>
     <a href="#/admins" data-view="admins" id="adminsnav" hidden>Accounts</a>
-    <a href="#/phones" data-view="phones" id="phonesnav" hidden>Phones</a>
     <a href="#/settings" data-view="settings" id="settingsnav" hidden>Warden settings</a>
     <a href="#/files" data-view="files" id="filesnav" hidden>Files</a>
   </nav>
@@ -422,26 +421,6 @@
         <form id="keyform" class="inline"><label for="key-name" class="sr">Key name</label><input id="key-name" placeholder="Name, e.g. discord-bot" autocomplete="off" spellcheck="false" required>
           <label for="key-role" class="sr">Role</label><select id="key-role"><option value="moderator">Moderator (see, announce, kick)</option><option value="admin">Admin (also ban, restart, backups)</option></select><button>Make a key</button></form>
         <div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table><thead><tr><th>Name</th><th>Role</th><th>Made</th><th>Last used</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="keyrows"></tbody></table></div></section>
-    </section>
-    <section id="view-phones" class="view" hidden>
-      <h1>Phones</h1>
-      <p class="sub">The Warden phone app talks to this panel over your Tailscale network, like a browser does (never the internet). Pair it with a one-time code: the phone then acts as your account, with your role. Revoke a phone here and it stops at once.</p>
-      <section class="card">
-        <h2>Pair a phone</h2>
-        <p class="note">In the app: Add server, then scan the code below (or type the address and the code). The code works once, for 10 minutes. On the server machine you can also run <code>warden pair</code>.</p>
-        <div class="row start"><button class="btn primary" id="pairbtn">Pair a phone</button></div>
-        <div class="pairbox" id="pairout" hidden>
-          <img class="pairqr" id="pairqr" alt="QR code to scan with the phone app" hidden>
-          <div>
-            <p class="note">Pairing code</p>
-            <p class="paircode" id="paircode"></p>
-            <p class="note" id="pairexp"></p>
-            <p class="note" id="pairurl"></p>
-          </div>
-        </div>
-      </section>
-      <section class="card"><h2>Paired phones</h2>
-        <div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table><thead><tr><th>Phone</th><th>Account</th><th>Role</th><th>Paired</th><th>Last seen</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="phonerows"></tbody></table></div></section>
     </section>
   </main>
 </div>

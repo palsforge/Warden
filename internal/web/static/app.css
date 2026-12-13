@@ -262,12 +262,8 @@ a.todo { font-weight: 500; }
 .stats div { display: flex; flex-direction: column; } .stats b { font-size: 20px; font-variant-numeric: tabular-nums; }
 button:disabled, .btn:disabled { opacity: .5; cursor: not-allowed; }
 
-/* Theme switch in the top bar; Phones (pairing the mobile app). */
+/* Theme switch in the top bar. */
 .theme { font-size: 13px; }
-.paircode { font: 650 34px/1.2 var(--mono); letter-spacing: .12em; margin: 4px 0; font-variant-numeric: tabular-nums; }
-.pairqr { width: 216px; max-width: 100%; height: auto; image-rendering: pixelated; background: #fff; padding: 8px; border-radius: 10px; display: block; }
-.pairbox { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
-.pairbox > div { min-width: 0; flex: 1 1 240px; }
 
 /* the player page's danger zone */
 .danger-zone { border-color: var(--danger-line); }

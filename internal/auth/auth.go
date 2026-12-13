@@ -45,11 +45,7 @@ type Session struct {
 	User    User
 	CSRF    string
 	Expires time.Time
-	Key     bool // an API key or a paired phone, not a signed-in browser (no cookie, no CSRF)
-	// A paired phone (the mobile app): which one, and the account it acts as. Empty otherwise.
-	Phone   string
-	PhoneID int64
-	Account string
+	Key     bool // an API key, not a signed-in browser (no cookie, no CSRF)
 }
 
 // Auth manages accounts and sessions.
@@ -59,8 +55,10 @@ type Auth struct {
 	sessions map[string]*Session
 	attempts map[string]*attempt
 	codeLock map[string]*codeLock
-	pair     pairLimits // wrong phone-pairing codes (mobile.go)
 }
+
+// LocalOwnerName is who is at the server machine: the owner, with no account.
+const LocalOwnerName = "owner (on the server)"
 
 // SessionLife is how long a sign-in lasts.
 const SessionLife = 12 * time.Hour
@@ -137,8 +135,6 @@ func (a *Auth) RemoveUser(name string) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return errors.New("no such account")
 	}
-	a.DB.Exec(`DELETE FROM mobile_tokens WHERE user=? AND local=0`, name) // their phones stop at once
-	a.DB.Exec(`DELETE FROM pair_codes WHERE user=? AND local=0`, name)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for t, ses := range a.sessions {

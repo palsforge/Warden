@@ -100,14 +100,10 @@ func TestDangerZone(t *testing.T) {
 	if code, _ := c.do("POST", "/api/players/danger", map[string]any{"kind": "reset", "playerUid": uid, "confirm": "Bob"}, true); code != 409 {
 		t.Fatalf("wrong name: %d", code)
 	}
-	// An admin API key and a phone can't reach it, whatever their role.
+	// An admin API key can't reach it, whatever its role.
 	key, _ := au.NewKey("site", auth.Admin, "owner1")
 	if code, _ := c.bearer("GET", "/api/players/danger?uid="+uid, key, ""); code != 403 {
 		t.Fatalf("API key: %d", code)
-	}
-	tok := pairPhone(t, c, au, "admin1")
-	if code, _ := c.bearer("POST", "/api/players/danger", tok, `{"kind":"reset","playerUid":"`+uid+`","confirm":"Alice"}`); code != 403 {
-		t.Fatalf("phone: %d", code)
 	}
 	if _, err := os.Stat(pfile); err != nil {
 		t.Fatal("a refused request removed the file")

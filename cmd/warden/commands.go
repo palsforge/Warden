@@ -25,9 +25,7 @@ import (
 	setup "github.com/palsforge/warden/internal/install"
 	"github.com/palsforge/warden/internal/instances"
 	"github.com/palsforge/warden/internal/store"
-	"github.com/palsforge/warden/internal/web"
 	"golang.org/x/crypto/ssh"
-	"rsc.io/qr"
 )
 
 // taskNameFor is the Windows task for the main Warden ("") or a named instance.
@@ -73,11 +71,6 @@ func subcommand(args []string) bool {
 		err = sftpSetup(args[1:])
 	case "adduser":
 		err = addUserCmd(args[1:])
-	case "pair": // the phone app isn't released: hidden unless WARDEN_PHONE_APP=1
-		if !web.PhoneAppOn() {
-			return false // not a command, as far as anyone can tell
-		}
-		err = pairCmd(args[1:])
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:
@@ -307,7 +300,7 @@ func remote(args []string) error {
 		cmd = exec.Command(ts, "serve", hp, "off")
 	}
 	// The data folder the running Warden reads (its -data, else the instance's or the default):
-	// the pairing page and the server switcher find this address there.
+	// the server switcher finds this address there.
 	data := dataDirFor(name, flagValue(args[1:], "data"))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -607,73 +600,4 @@ func sftpSetup(args []string) error {
 	fmt.Printf("2. Check this is really %s's %s host key (on that machine: ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub):\n\n   %s\n\n", u.Hostname(), typ, fp)
 	fmt.Printf("3. In warden.json, under backups, add:\n\n   \"sftp\": [{\"url\": %q, \"keyFile\": %q, \"hostKey\": %q}]\n", args[0], keyFile, fp)
 	return nil
-}
-
-// pairCmd makes a one-time phone pairing code, the same as Phones → Pair a phone in the panel.
-// Whoever runs it is at the server machine, so without -user the phone acts as the owner.
-func pairCmd(args []string) error {
-	dir := flagValue(args, "data")
-	if dir == "" {
-		dir = store.DefaultDir()
-		if n := flagValue(args, "name"); n != "" {
-			dir = instanceData(n)
-		}
-	}
-	st, err := store.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer st.DB.Close()
-	au, err := auth.New(st.DB)
-	if err != nil {
-		return err
-	}
-	user := flagValue(args, "user")
-	code, exp, err := au.NewPairCode(user, user == "", "command line")
-	st.Audit("command line", "make phone pairing code", user, "valid 10 minutes", err == nil)
-	if err != nil {
-		return err
-	}
-	who := "the owner"
-	if user != "" {
-		who = user
-	}
-	fmt.Printf("Pairing code: %s\n(works once, until %s; the phone acts as %s)\n\n", code, exp.Format("15:04"), who)
-	base := web.RemoteURL(dir)
-	if base == "" {
-		fmt.Println("Remote access isn't on, so the phone can't reach Warden yet: run `warden remote on`")
-		fmt.Println("(Tailscale), then in the app enter this machine's Tailscale address and the code.")
-		return nil
-	}
-	link := web.PairLink(base, code)
-	fmt.Printf("Address: %s\nLink:    %s\n\nOr scan this with the phone's camera:\n\n", base, link)
-	if c, err := qr.Encode(link, qr.M); err == nil {
-		fmt.Print(terminalQR(c))
-	}
-	return nil
-}
-
-// terminalQR draws a QR code with half-block characters (two rows per line) for a terminal
-// with light text on a dark background (Windows' default): light modules are drawn, dark ones
-// left blank. It keeps a quiet zone around the code, which scanners need.
-func terminalQR(c *qr.Code) string {
-	var b strings.Builder
-	dark := func(x, y int) bool { return x >= 0 && y >= 0 && x < c.Size && y < c.Size && c.Black(x, y) }
-	for y := -2; y < c.Size+2; y += 2 {
-		for x := -2; x < c.Size+2; x++ {
-			top, bot := dark(x, y), dark(x, y+1)
-			switch {
-			case top && bot:
-				b.WriteRune(' ')
-			case top:
-				b.WriteRune('▄')
-			case bot:
-				b.WriteRune('▀')
-			default:
-				b.WriteRune('█')
-			}
-		}
-		b.WriteRune('\n')
-	}
-	return b.String()
 }

@@ -72,7 +72,6 @@ function signedIn(out) {
   $("adminsnav").hidden = me.role !== "owner";
   $("settingsnav").hidden = me.role !== "owner";
   $("filesnav").hidden = me.role !== "owner";
-  $("phonesnav").hidden = me.role === "moderator" || !me.phoneApp; // the phone app isn't released: the tab only shows when the server turns it on
   for (const id of ["b-save", "b-shutdown"]) $(id).hidden = me.role === "moderator";
   for (const e of document.querySelectorAll(".admin-only")) e.hidden = me.role === "moderator";
   api("/api/server").then(() => { $("servernav").hidden = false; $("backupsnav").hidden = false; $("logsnav").hidden = me.role === "moderator"; $("gamenav").hidden = me.role === "moderator"; $("modsnav").hidden = me.role === "moderator"; }).catch(() => {});
@@ -337,38 +336,6 @@ $("keyform").addEventListener("submit", async (e) => {
     $("key-name").value = ""; loadKeys();
     await ask({ title: "Here's the key", text: "Copy it now: it's shown only once. Anyone with it can act as this key, so keep it like a password.", label: "API key", value: r.key, ok: "Done" });
   } catch (err) { toast(err.message); }
-});
-// ---- phones (the mobile app): one-time pairing codes and the paired list
-async function loadPhones() {
-  try {
-    const ps = await api("/api/mobile/devices"), rows = $("phonerows"); rows.replaceChildren();
-    if (!ps.length) { const tr = el("tr"); const td = el("td", "No phones paired yet.", "empty"); td.colSpan = 6; tr.append(td); rows.append(tr); }
-    for (const p of ps) {
-      const tr = el("tr"), acts = el("td", null, "acts"), b = el("button", "Revoke", "small danger");
-      b.onclick = async () => {
-        if (await ask({ title: `Revoke ${p.device}?`, text: "The app on that phone stops working at once. Pair it again to use it.", ok: "Revoke" }) == null) return;
-        try { await api("/api/mobile/devices/revoke", { id: p.id }); toast("Revoked."); loadPhones(); } catch (e) { toast(e.message); }
-      };
-      acts.append(b);
-      tr.append(el("td", p.device, "strong"), el("td", p.local ? "owner (on the server)" : p.user), el("td", p.role || "account removed"), el("td", when(p.created)), el("td", p.lastSeen ? when(p.lastSeen) : "never"), acts);
-      rows.append(tr);
-    }
-  } catch (e) {}
-}
-$("pairbtn").addEventListener("click", async () => {
-  let r; try { r = await api("/api/mobile/pair-code", {}); } catch (e) { toast(e.message); return; }
-  $("pairout").hidden = false;
-  $("paircode").textContent = r.code;
-  $("pairqr").hidden = !r.qr; if (r.qr) $("pairqr").src = r.qr;
-  $("pairurl").textContent = r.url ? `Address: ${r.url}` : "Remote access isn't on yet, so the phone can't reach Warden: run warden remote on (Tailscale) on the server machine, then make a new code.";
-  clearInterval(loadPhones.timer);
-  const tick = () => {
-    const left = Math.max(0, Math.round(r.expires - Date.now() / 1000));
-    $("pairexp").textContent = left ? `Works once, for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} more.` : "This code has expired; make a new one.";
-    if (!left) { clearInterval(loadPhones.timer); $("pairqr").hidden = true; $("paircode").textContent = "–"; }
-    else if (left % 5 === 0 && location.hash === "#/phones") loadPhones(); // the phone shows up once it pairs
-  };
-  tick(); loadPhones.timer = setInterval(tick, 1000);
 });
 async function loadUsers() {
   loadKeys();
@@ -1202,7 +1169,7 @@ $("f-file").addEventListener("change", async () => {
 function route() {
   const v = (location.hash.replace("#/", "") || "dash");
   const vv = v.split("?")[0];
-  const view = ["commands", "players", "activity", "admins", "server", "backups", "settings", "logs", "game", "map", "mods", "guilds", "player", "files", "phones"].includes(vv) && !(vv === "phones" && $("phonesnav").hidden) ? vv : "dash";
+  const view = ["commands", "players", "activity", "admins", "server", "backups", "settings", "logs", "game", "map", "mods", "guilds", "player", "files"].includes(vv) ? vv : "dash";
   for (const s of document.querySelectorAll(".view")) s.hidden = s.id !== `view-${view}`;
   for (const a of document.querySelectorAll(".side a")) a.classList.toggle("on", a.dataset.view === view);
   if (view === "players") loadRoster();
@@ -1219,7 +1186,6 @@ function route() {
   if (view === "mods") loadMods();
   if (view === "guilds") loadGuilds();
   if (view === "files") loadFiles();
-  if (view === "phones") loadPhones();
   if (view === "player") { const q = new URLSearchParams(v.split("?")[1] || ""); loadPlayer(q.get("id") || "", q.get("uid") || ""); }
 }
 window.addEventListener("hashchange", route);

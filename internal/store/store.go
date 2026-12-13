@@ -46,13 +46,6 @@ var schema = []string{
 	`ALTER TABLE players ADD COLUMN last_x INTEGER`,
 	`ALTER TABLE players ADD COLUMN last_y INTEGER`,
 	`CREATE INDEX IF NOT EXISTS audit_ts ON audit(ts)`,
-	// Phones paired with the panel (the Warden phone app). Only a hash of each token's secret part is kept;
-	// local=1 means paired by whoever is at the server machine (the owner, with no account).
-	`CREATE TABLE IF NOT EXISTS mobile_tokens (id INTEGER PRIMARY KEY, selector TEXT UNIQUE NOT NULL, hash TEXT NOT NULL,
-		user TEXT NOT NULL, local INTEGER NOT NULL DEFAULT 0, device TEXT NOT NULL, created INTEGER NOT NULL, last_seen INTEGER, by TEXT)`,
-	// One-time pairing codes (a hash of each), valid for minutes.
-	`CREATE TABLE IF NOT EXISTS pair_codes (hash TEXT PRIMARY KEY, user TEXT NOT NULL, local INTEGER NOT NULL DEFAULT 0,
-		created INTEGER NOT NULL, expires INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, by TEXT)`,
 }
 
 // DefaultDir is where Warden keeps its data when -data is not given.

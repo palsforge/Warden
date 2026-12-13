@@ -3,9 +3,9 @@
 // It listens on 127.0.0.1 only: local use is the warden.exe window, remote use is through
 // `tailscale serve`, which proxies the admin's tailnet to this loopback address.
 //
-// Every /api route except sign-in and phone pairing needs a session; every change (POST) from a
+// Every /api route except sign-in needs a session; every change (POST) from a
 // browser also needs the session's CSRF token in X-CSRF and, when the browser sends one, an
-// Origin that matches the Host. API keys and paired phones send a bearer token instead (no
+// Origin that matches the Host. API keys send a bearer token instead (no
 // cookie, so no CSRF). Every change is written to the audit log.
 package web
 
@@ -239,10 +239,6 @@ func (s *Server) guard(min string, h func(http.ResponseWriter, *http.Request, *a
 			return
 		}
 		if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && !onLocalPort(r) {
-			if tok := strings.TrimSpace(bearer); auth.IsPhoneToken(tok) { // a paired phone (mobile.go)
-				s.phoneGuard(w, r, tok, min, h)
-				return
-			}
 			// An API key (bots, websites): no cookie, so no CSRF; never the owner's routes or an
 			// account's own pages.
 			ses := s.Auth.KeySession(strings.TrimSpace(bearer))
@@ -383,7 +379,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) {
 		if ses := s.session(r); ses != nil {
-			writeJSON(w, 200, map[string]any{"user": ses.User, "csrf": ses.CSRF, "local": onLocalPort(r), "phoneApp": PhoneAppOn()})
+			writeJSON(w, 200, map[string]any{"user": ses.User, "csrf": ses.CSRF, "local": onLocalPort(r)})
 			return
 		}
 		n, _ := s.Auth.UserCount()
@@ -702,7 +698,6 @@ func (s *Server) Handler() http.Handler {
 	s.allowRoutes(mux)
 	s.fileRoutes(mux)
 	s.giveInfoRoutes(mux)
-	s.phoneRoutes(mux)
 	s.dangerRoutes(mux)
 	return secure(mux)
 }
