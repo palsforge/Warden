@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warden</title>
+<meta name="theme-color" content="#08060f">
+<script src="theme.js"></script>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M14 2 L25 7 V14 C25 20 20 24.5 14 26 C8 24.5 3 20 3 14 V7 Z" stroke="currentColor" stroke-width="2"/><path d="M9 14 L13 18 L19 10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <span class="name">Warden</span>
+    <span class="server" id="servername"></span>
+    <label for="switcher" class="sr">Switch server</label><select id="switcher" class="switcher" hidden></select>
+  </div>
+  <div class="topright">
+    <span class="pill" id="state" hidden><span class="dot"></span><span id="statetext"></span></span>
+    <label for="theme" class="sr">Theme</label><select id="theme" class="switcher theme" title="Theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">Follow system</option></select>
+    <button class="ghost" id="security" hidden>Two-step sign-in</button>
+    <button class="ghost" id="signout" hidden>Sign out</button>
+  </div>
+</header>
+
+<div class="layout" id="layout" hidden>
+  <nav class="side" aria-label="Sections">
+    <a href="#/" data-view="dash">Dashboard</a>
+    <span class="navhead">Server</span>
+    <a href="#/server" data-view="server" id="servernav" hidden>Server</a>
+    <a href="#/game" data-view="game" id="gamenav" hidden>Game settings</a>
+    <a href="#/mods" data-view="mods" id="modsnav" hidden>Mods</a>
+    <a href="#/backups" data-view="backups" id="backupsnav" hidden>Backups</a>
+    <span class="navhead">Players</span>
+    <a href="#/players" data-view="players">Players</a>
+    <a href="#/guilds" data-view="guilds" id="guildsnav" hidden>Guilds</a>
+    <a href="#/map" data-view="map">Map</a>
+    <a href="#/commands" data-view="commands">Commands</a>
+    <span class="navhead">Records</span>
+    <a href="#/activity" data-view="activity">Activity</a>
+    <a href="#/logs" data-view="logs" id="logsnav" hidden>Logs</a>
+    <span class="navhead">Admin</span>
+    <a href="#/admins" data-view="admins" id="adminsnav" hidden>Accounts</a>
+    <a href="#/phones" data-view="phones" id="phonesnav" hidden>Phones</a>
+    <a href="#/settings" data-view="settings" id="settingsnav" hidden>Warden settings</a>
+    <a href="#/files" data-view="files" id="filesnav" hidden>Files</a>
+  </nav>
+  <main id="main">
+    <section id="view-dash" class="view">
+      <div class="herorow">
+        <div class="hero">
+          <h1 id="headline">Checking on the server…</h1>
+          <p id="subline"></p>
+        </div>
+        <div class="actions">
+          <button class="btn" id="b-announce">Announce</button>
+          <button class="btn" id="b-save">Save now</button>
+          <button class="btn danger" id="b-shutdown">Shut down…</button>
+        </div>
+      </div>
+      <a class="todo" id="todo" href="#/server" hidden></a>
+      <section class="stats" aria-label="At a glance">
+        <div class="stat"><span class="label">Players</span><span class="value" id="players">–</span><span class="note" id="playersnote"></span></div>
+        <div class="stat"><span class="label">Server FPS</span><span class="value" id="fps">–</span><span class="note" id="fpsnote"></span></div>
+        <div class="stat"><span class="label">Up for</span><span class="value" id="uptime">–</span><span class="note" id="daysnote"></span></div>
+        <div class="stat"><span class="label">Bases</span><span class="value" id="bases">–</span><span class="note">Across all guilds</span></div>
+        <div class="stat" id="st-backup" hidden><span class="label">Last backup</span><span class="value date" id="lastbk">–</span><span class="note" id="lastbknote"></span></div>
+        <div class="stat" id="st-next" hidden><span class="label">Next nightly run</span><span class="value" id="nextrun">–</span><span class="note" id="nextrunnote"></span></div>
+      </section>
+      <section class="card" id="newscard" hidden><h2>Palworld news</h2><ul class="news" id="newslist"></ul>
+        <p class="note">From Pocketpair's Steam announcements. A patch makes Warden look for the new server build every 5 minutes.</p></section>
+      <section class="card" aria-labelledby="hist">
+        <div class="cardhead"><h2 id="hist">The last 24 hours</h2>
+          <div class="seg" role="group" aria-label="Range"><button id="r-day" aria-pressed="true">24 h</button><button id="r-week" aria-pressed="false">7 days</button></div></div>
+        <div class="charts">
+        <div class="chart" id="chart-players" role="img" aria-label="Players online over time"></div>
+        <div class="chart" id="chart-fps" role="img" aria-label="Server FPS over time"></div>
+        <div class="chart" id="chart-cpu" role="img" aria-label="The machine's CPU use over time"></div>
+        <div class="chart" id="chart-net" role="img" aria-label="Network traffic sent over time"></div>
+        </div>
+        <p class="note" id="histnote"></p>
+      </section>
+      <section class="card" aria-labelledby="pl">
+        <h2 id="pl">Players online</h2>
+        <div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table>
+          <thead><tr><th>Player</th><th>Guild</th><th>Level</th><th>Platform</th><th>Ping</th><th><span class="sr">Actions</span></th></tr></thead>
+          <tbody id="playerrows"></tbody></table></div>
+      </section>
+    </section>
+
+    <section id="view-map" class="view" hidden>
+      <h1>Where everyone is</h1>
+      <p class="sub">Positions in the game's own map coordinates, updated every 10 seconds.</p>
+      <div class="card"><div class="map" id="map" role="img" aria-label="Players on the map"></div>
+      <div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table><thead><tr><th>Player</th><th>Map position</th><th>Level</th></tr></thead><tbody id="maprows"></tbody></table></div></div>
+    </section>
+
+    <section id="view-guilds" class="view" hidden>
+      <h1>Guilds</h1>
+      <p class="sub">From PalDefender: every guild, its leader, members and bases, and when its members last played.</p>
+      <div class="row start"><label for="g-idle">Show</label><select id="g-idle"><option value="0">all guilds</option><option value="14">idle 14+ days</option><option value="30">idle 30+ days</option><option value="60">idle 60+ days</option><option value="90">idle 90+ days</option></select></div>
+      <div class="card"><div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table>
+        <thead><tr><th>Guild</th><th>Level</th><th>Leader</th><th>Members</th><th>Last played</th><th>Bases (map position)</th></tr></thead>
+        <tbody id="guildrows"></tbody></table></div></div>
+    </section>
+
+    <section id="view-player" class="view" hidden>
+      <div class="herorow">
+        <div class="hero"><h1 id="pd-name">Player</h1><p class="sub" id="pd-sub"></p></div>
+        <div class="actions admin-only"><button class="btn" id="pd-give-item">Give item…</button><button class="btn" id="pd-give-pal">Give Pal…</button><button class="btn" id="pd-give-egg">Give egg…</button><button class="btn" id="pd-give-tpl" hidden>Give Pal template…</button></div>
+      </div>
+      <p class="note admin-only" id="pd-online">Giving and technology changes need the player online: PalDefender works through their live game.</p>
+      <div id="pd-progress"></div>
+      <form class="card form full admin-only" id="pd-grant">
+        <h2>Give experience, points and relics</h2>
+        <div class="grid3">
+          <div><label for="pg-exp">Experience (EXP)</label><input id="pg-exp" type="number" min="0" max="100000000" inputmode="numeric" placeholder="0"></div>
+          <div><label for="pg-tech">Technology points</label><input id="pg-tech" type="number" min="0" max="10000" inputmode="numeric" placeholder="0"></div>
+          <div><label for="pg-anc">Ancient technology points</label><input id="pg-anc" type="number" min="0" max="10000" inputmode="numeric" placeholder="0"></div>
+        </div>
+        <details><summary>Relics (statue upgrades)</summary><div class="grid3" id="pg-relics"></div></details>
+        <label for="pg-why">Why (goes in Activity)</label><input id="pg-why" placeholder="e.g. compensation for the rollback">
+        <div class="row start"><button class="btn primary" type="submit">Give</button></div>
+      </form>
+      <section class="card form full admin-only" id="pd-techs">
+        <h2>Technology</h2>
+        <p class="note" id="pt-sum">Loading…</p>
+        <label for="pt-ids">Technology IDs to learn or forget (comma or space separated, e.g. Technology_GrapplingGun)</label><input id="pt-ids" autocomplete="off">
+        <div class="row start"><button class="btn" type="button" id="pt-learn">Learn these</button><button class="btn" type="button" id="pt-forget">Forget these</button><button class="btn" type="button" id="pt-learn-all">Learn all</button><button class="btn danger" type="button" id="pt-forget-all">Forget all…</button></div>
+        <label for="pt-find">Find in unlocked</label><input id="pt-find" type="search" autocomplete="off">
+        <div class="tablewrap" tabindex="0" role="region" aria-label="Unlocked technologies"><table><thead><tr><th>Unlocked technology</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="pt-rows"></tbody></table></div>
+      </section>
+      <div id="pd-detail"></div>
+      <section class="card form full danger-zone admin-only" id="pd-danger" hidden aria-labelledby="dz-title">
+        <h2 id="dz-title">Danger zone</h2>
+        <p class="note" id="dz-state"></p>
+        <form id="dz-form">
+          <fieldset class="dz-choices"><legend>What to remove</legend>
+            <label class="dz-opt"><input type="radio" name="dz-kind" value="reset" checked>
+              <span><b>Reset character</b> Their character goes: level, inventory, equipment, technology, party and Pal box. The next time they join, the game makes a new character. Their bases, the Pals working there and their guild stay in the world, without an owner.</span></label>
+            <label class="dz-opt"><input type="radio" name="dz-kind" value="wipe" id="dz-wipe">
+              <span><b>Full wipe</b> Everything a reset removes, plus their footprint in the world: their character's entry, every Pal they own, their inventory and Pal boxes, and their guild membership. If they were their guild's only member, the guild goes too, with its guild chest and its bases (the bases through PalDefender). In a shared guild everyone else keeps the guild; if they led it, the next member leads it. Things they built outside any base (chests, beds, walls, campfires) go too, with what's stored in them; things they built inside a base stay with that base. Warden writes the world file uncompressed (the game compresses it again at its next save); the first time on a server, check the world loads; Undo is there if not.</span></label>
+            <p class="note" id="dz-wipe-why"></p>
+          </fieldset>
+          <label class="check"><input type="checkbox" id="dz-ban"> Also ban them, so they can't join again</label>
+          <p class="note" id="dz-ban-note"></p>
+          <label for="dz-reason">Reason (goes in Activity; a banned player sees it)</label><input id="dz-reason" maxlength="200" placeholder="e.g. asked for a fresh start">
+          <label for="dz-confirm" id="dz-confirm-label">Type the player's name to confirm</label><input id="dz-confirm" autocomplete="off" spellcheck="false">
+          <p class="note">The server stops (players get a 30-second warning), Warden makes a backup and checks it holds the files, changes them, checks the result and starts the server again. Undo puts the files back from that backup, the same way.</p>
+          <div class="row start"><button class="btn danger" type="submit" id="dz-go">Stop, back up and reset</button></div>
+        </form>
+        <div id="dz-result" aria-live="polite"></div>
+        <h3>Earlier actions on this player</h3>
+        <ul class="checks" id="dz-history"></ul>
+      </section>
+    </section>
+
+    <section id="view-players" class="view" hidden>
+      <h1>Everyone who has played</h1>
+      <p class="sub">Who has joined comes from the game itself (each player's save in the running world, and PalDefender when connected). Last seen and time played are what Warden saw on the game's own API; players it never saw online show as "not seen by Warden".</p>
+      <p class="note" id="rcount"></p>
+      <div class="row start"><input class="search" id="rsearch" type="search" placeholder="Find a player" aria-label="Find a player">
+        <label for="rfilter" class="sr">Show</label><select id="rfilter" class="search narrow"><option value="all">Everyone</option><option value="week">Played this week</option><option value="inactive">Not seen for 30+ days</option></select></div>
+      <div class="card"><div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table>
+        <thead><tr><th>Player</th><th>Platform</th><th>Level</th><th>First joined</th><th>Last seen</th><th>Time played</th><th><span class="sr">Actions</span></th></tr></thead>
+        <tbody id="rosterrows"></tbody></table></div></div>
+      <section class="card"><h2>Bans</h2><p class="note">Every ban, wherever it was made: in Warden, in the game, or by PalDefender.</p>
+        <div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table><thead><tr><th>Player</th><th>Banned by</th><th>Reason</th><th><span class="sr">Actions</span></th></tr></thead>
+        <tbody id="banrows"></tbody></table></div></section>
+      <section class="card"><h2>Allow-list</h2><p class="note" id="allownote"></p>
+        <form id="allowform" class="inline"><label for="allowid" class="sr">Player ID</label><input id="allowid" placeholder="Player ID, e.g. steam_76561198000000000" autocomplete="off" spellcheck="false"><button>Allow</button></form>
+        <div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table><thead><tr><th>Player</th><th>Added</th><th>By</th><th><span class="sr">Actions</span></th></tr></thead>
+        <tbody id="allowrows"></tbody></table></div></section>
+    </section>
+
+    <section id="view-server" class="view" hidden>
+      <div class="herorow">
+        <div class="hero"><h1 id="srv-head">Server</h1><p id="srv-sub"></p></div>
+        <div class="actions admin-only">
+          <button class="btn" id="b-start">Start</button>
+          <button class="btn" id="b-stop">Stop…</button>
+          <button class="btn primary" id="b-routine">Run the nightly routine now…</button>
+        </div>
+      </div>
+      <section class="stats" aria-label="Server">
+        <div class="stat"><span class="label">State</span><span class="value" id="srv-state">–</span><span class="note" id="srv-mode"></span></div>
+        <div class="stat"><span class="label">Game build</span><span class="value" id="srv-build">–</span><span class="note" id="srv-update"></span></div>
+        <div class="stat"><span class="label">Next nightly run</span><span class="value" id="srv-next">–</span><span class="note" id="srv-nightly"></span></div>
+        <div class="stat"><span class="label">Crashes, 24 h</span><span class="value" id="srv-crashes">–</span><span class="note" id="srv-paused"></span></div>
+        <div class="stat"><span class="label">Memory</span><span class="value" id="srv-mem">–</span><span class="note" id="srv-memnote"></span></div>
+        <div class="stat"><span class="label">This machine</span><span class="value" id="srv-cpu">–</span><span class="note" id="srv-ram"></span></div>
+      </section>
+      <div class="seg" role="tablist" aria-label="Server sections"><button role="tab" data-pane="health" aria-selected="true">Health</button><button role="tab" data-pane="worlds" class="admin-only">Worlds</button><button role="tab" data-pane="history">History</button></div>
+      <section class="card admin-only" data-pane="health"><h2>Can players get in?</h2><p class="note">Checked on this machine only; nothing is sent anywhere.</p><ul class="checks" id="conn"><li class="note">Checking…</li></ul></section>
+      <section class="card admin-only" data-pane="health"><h2>Setup check</h2><ul class="checks" id="checks"><li class="note">Checking…</li></ul></section>
+      <section class="card" id="pd-card" data-pane="health" hidden><h2>PalDefender</h2><p id="pd-state"></p>
+        <button class="btn" id="pd-connect" hidden>Connect PalDefender</button></section>
+      <section class="card admin-only" data-pane="health"><h2>Game updates</h2><p id="upd-state" class="note">Warden updates the game in the nightly routine when updates are on.</p>
+        <div class="row start"><button type="button" class="small" id="upd-check">Check for a game update</button><button type="button" class="small" id="upd-allow" hidden></button></div></section>
+      <section class="card admin-only" data-pane="worlds"><h2>Worlds</h2>
+        <p class="note">Each world is kept in its own folder; switching never deletes one, so you can always switch back. The current world is backed up first, and Warden only switches if that backup worked.</p>
+        <div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table><thead><tr><th>World</th><th>Players</th><th>Size</th><th>Last played</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="worldrows"></tbody></table></div>
+        <div class="row start owner-only"><button type="button" class="small" id="world-new">Start a fresh world…</button><label class="small" for="world-import" tabindex="0" role="button">Bring a world from co-op…</label><input type="file" id="world-import" accept=".zip" hidden></div></section>
+      <section class="card" data-pane="history"><h2>Recent runs</h2><div id="runs"></div></section>
+      <section class="card" data-pane="history"><h2>Server events</h2><div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table>
+        <thead><tr><th>When</th><th>What</th><th>Detail</th></tr></thead><tbody id="eventrows"></tbody></table></div></section>
+    </section>
+
+    <section id="view-backups" class="view" hidden>
+      <div class="herorow">
+        <div class="hero"><h1>Backups</h1><p class="sub" id="bk-sub">Every backup is checked against its checksum when it is copied.</p></div>
+        <div class="actions admin-only"><button class="btn primary" id="b-backup">Back up now</button></div>
+      </div>
+      <div id="bk-places"></div>
+    </section>
+
+    <section id="view-game" class="view" hidden>
+      <div class="herorow">
+        <div class="hero"><h1>Game settings</h1><p class="sub" id="g-sub"></p></div>
+        <div class="actions"><button class="btn primary" id="g-review">Review changes</button></div>
+      </div>
+      <section class="card warnbox" id="g-effect" hidden><h2>Some settings aren't in effect</h2><p id="g-effect-text"></p><ul id="g-effect-list" class="note"></ul>
+        <div class="row start"><button type="button" class="btn" id="g-wo" hidden>Set WorldOption.sav aside at the next restart</button></div></section>
+      <section class="card"><h2>Start from a preset</h2><p class="note">Fills in the form below; nothing changes until you review and apply.</p><div class="presets" id="g-presets"></div>
+        <div class="row"><button type="button" class="small" id="g-export">Export these settings</button><label class="small" for="g-import" tabindex="0" role="button">Import a file…</label><input type="file" id="g-import" accept=".json,.ini,.txt" hidden></div>
+        <p class="note">Import takes a file exported here or any PalWorldSettings.ini (from another server or a settings generator). Passwords are never exported or imported.</p></section>
+      <div id="g-groups"></div>
+      <section class="card" id="g-unknown-card" hidden><h2>Other options</h2><p class="note">Options Warden doesn't explain yet. They're kept exactly as they are.</p><p class="mono" id="g-unknown"></p></section>
+      <details class="card"><summary><h2>Engine.ini (advanced)</h2></summary>
+        <p class="note">Unreal Engine tuning, such as the network tick rate. Written at the next stop, with a copy of the old file kept. Wrong values can make the server lag or not start, so change one thing at a time.</p>
+        <label for="g-engine" class="sr">Engine.ini</label><textarea id="g-engine" rows="12" spellcheck="false" class="mono"></textarea>
+        <p class="note" id="g-engine-state"></p><div class="row"><button type="button" id="g-engine-save">Save for the next stop</button></div></details>
+    </section>
+
+    <section id="view-mods" class="view" hidden>
+      <div class="herorow">
+        <div class="hero"><h1>Mods</h1><p class="sub" id="md-sub">Turning a mod off moves it to Warden's own folder; nothing is deleted.</p></div>
+        <div class="actions"><button class="btn primary" id="md-apply" hidden>Apply now (restart in 1 minute)</button></div>
+      </div>
+      <div id="md-problems"></div>
+      <form class="card form wide" id="md-upload">
+        <h2>Install a mod</h2>
+        <label for="md-file">The mod's .zip file. Warden works out where it goes.</label>
+        <input type="file" id="md-file" accept=".zip" required>
+        <div class="row start"><button class="btn primary" type="submit">Install</button></div>
+      </form>
+      <div class="card"><div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table>
+        <thead><tr><th>Mod</th><th>Kind</th><th>Size</th><th>Changed</th><th>State</th><th><span class="sr">Actions</span></th></tr></thead>
+        <tbody id="modrows"></tbody></table></div></div>
+      <p class="note">Most mods must also be installed, at the same version, on every player's game.</p>
+    </section>
+
+    <section id="view-logs" class="view" hidden>
+      <h1>Logs</h1>
+      <p class="sub">Player IP addresses are masked and passwords removed.</p>
+      <div class="logbar">
+        <select id="lg-src" aria-label="Which log"></select>
+        <input class="search" id="lg-q" type="search" placeholder="Search" aria-label="Search the log">
+        <label class="check"><input type="checkbox" id="lg-follow" checked> Follow</label>
+      </div>
+      <pre class="log" id="lg-out" tabindex="0"></pre>
+    </section>
+
+    <section id="view-commands" class="view" hidden>
+      <h1>Commands</h1>
+      <p class="sub">Every admin action in one place. Each one is written to the activity log.</p>
+      <datalist id="c-people"></datalist>
+      <div class="cmdgrid">
+        <form class="card form" id="c-announce"><h2>Announce</h2><label for="c-an-msg">Message to everyone in the game</label><input id="c-an-msg" maxlength="200" required><div class="row"><button>Send</button></div></form>
+        <form class="card form" id="c-msg"><h2>Message a player</h2><label for="c-msg-who">Player</label><input id="c-msg-who" list="c-people" required autocomplete="off"><label for="c-msg-text">Message (only they see it; needs PalDefender)</label><input id="c-msg-text" maxlength="200" required><div class="row"><button>Send</button></div></form>
+        <form class="card form" id="c-kick"><h2>Kick</h2><label for="c-kick-who">Player</label><input id="c-kick-who" list="c-people" required autocomplete="off"><label for="c-kick-why">Reason (they see it)</label><input id="c-kick-why" maxlength="200"><div class="row"><button>Kick</button></div></form>
+        <form class="card form admin-only" id="c-ban"><h2>Ban</h2><label for="c-ban-who">Player (name, or an ID for someone offline)</label><input id="c-ban-who" list="c-people" required autocomplete="off"><label for="c-ban-why">Reason (they see it)</label><input id="c-ban-why" maxlength="200"><label class="check"><input type="checkbox" id="c-ban-ip"> Their IP address too (needs PalDefender)</label><div class="row"><button class="danger">Ban</button></div></form>
+        <form class="card form admin-only" id="c-unban"><h2>Unban</h2><label for="c-unban-who">Player name or ID</label><input id="c-unban-who" list="c-people" required autocomplete="off"><div class="row"><button>Unban</button></div></form>
+        <form class="card form admin-only" id="c-give"><h2>Give</h2><label for="c-give-who">Player (online; needs PalDefender)</label><input id="c-give-who" list="c-people" required autocomplete="off"><label for="c-give-kind">What</label><select id="c-give-kind"><option value="item">An item</option><option value="pal">A Pal</option></select><label for="c-give-id">Game ID (e.g. PalSphere, Money, Anubis)</label><input id="c-give-id" required autocomplete="off" spellcheck="false"><label for="c-give-n">Count, or the Pal's level</label><input id="c-give-n" type="number" min="1" max="9999" value="1"><div class="row"><button>Give</button></div></form>
+        <form class="card form admin-only" id="c-restart"><h2>Restart the server</h2><label for="c-rs-min">Warn players this many minutes ahead (0 = now)</label><input id="c-rs-min" type="number" min="0" max="60" value="5"><div class="row"><button class="danger">Restart</button></div></form>
+        <section class="card form admin-only"><h2>World</h2><p class="note">Save writes the world to disk now. A backup saves first, then copies the world to your backup places.</p><div class="row"><button type="button" id="c-save">Save the world</button><button type="button" id="c-backup">Back up now</button></div></section>
+      </div>
+    </section>
+
+    <section id="view-activity" class="view" hidden>
+      <h1>Activity</h1>
+      <p class="sub">Everything done through Warden, newest first.</p>
+      <div class="card"><div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table>
+        <thead><tr><th>When</th><th>Who</th><th>What</th><th>Detail</th></tr></thead>
+        <tbody id="auditrows"></tbody></table></div></div>
+    </section>
+
+    <section id="view-settings" class="view" hidden>
+      <h1>Warden settings</h1>
+      <p class="sub" id="set-path"></p>
+      <p class="problem" id="set-error" hidden></p>
+      <form class="card form wide" id="setform">
+        <h2>Nightly routine</h2>
+        <label class="check"><input type="checkbox" id="s-n-on"> Run it every night</label>
+        <label for="s-n-time">Time the server stops (this machine's clock)</label><input id="s-n-time" placeholder="04:00">
+        <label for="s-n-warn">In-game warnings, minutes before (comma-separated)</label><input id="s-n-warn" placeholder="15, 5, 1">
+        <h2>Backups</h2>
+        <label for="s-b-dir">Folder on this machine (empty = Warden's data folder)</label><input id="s-b-dir">
+        <label for="s-b-off">Second places, one per line (another disk, a NAS share). Each copy is checked.</label><textarea id="s-b-off" rows="3"></textarea>
+        <p class="note">Other machines and cloud storage (each copy is read back and checked, and they keep what this machine keeps):</p>
+        <ul class="places" id="s-places"></ul>
+        <details><summary>Add S3 storage (Amazon S3, Backblaze B2, Wasabi, Cloudflare R2…)</summary>
+          <label for="s3-ep">Endpoint</label><input id="s3-ep" placeholder="https://s3.us-east-1.amazonaws.com" autocomplete="off" spellcheck="false">
+          <label for="s3-rg">Region</label><input id="s3-rg" placeholder="us-east-1 (Cloudflare R2: auto)" autocomplete="off">
+          <label for="s3-bk">Bucket</label><input id="s3-bk" autocomplete="off" spellcheck="false">
+          <label for="s3-px">Folder in the bucket (optional)</label><input id="s3-px" placeholder="palworld/" autocomplete="off" spellcheck="false">
+          <label for="s3-ak">Access key</label><input id="s3-ak" autocomplete="off" spellcheck="false">
+          <label for="s3-sk">Secret key (kept on this machine; never shown again)</label><input id="s3-sk" type="password" autocomplete="new-password">
+          <div class="row"><button type="button" class="small" id="s3-add">Add it (then Save)</button></div>
+        </details>
+        <p class="note">Another machine over SFTP: run <code>warden sftp-setup sftp://user@host/folder</code> on this machine; it makes a key and tells you what to add.</p>
+        <label for="s-b-img">Whole-server image</label><select id="s-b-img"><option value="weekly">Weekly (Sundays)</option><option value="daily">Every night</option><option value="off">Off</option></select>
+        <label for="s-b-d">Keep the newest (nightly)</label><input id="s-b-d" type="number" min="1" max="365">
+        <label for="s-b-w">Plus one a week for this many weeks</label><input id="s-b-w" type="number" min="0" max="104">
+        <h2>Game updates</h2>
+        <label class="check"><input type="checkbox" id="s-u-on"> Update the game during the nightly routine</label>
+        <label for="s-u-path">SteamCMD program</label><input id="s-u-path" placeholder="C:\steamcmd\steamcmd.exe">
+        <label class="check"><input type="checkbox" id="s-u-val"> Check every game file (slower)</label>
+        <label class="check"><input type="checkbox" id="s-u-soon"> Update soon after a new game build is out (checked every 30 minutes; players get 10 minutes' warning) instead of waiting for the nightly routine. Players' games update themselves, and until the server does, they can't join ("incompatible version").</label>
+        <label class="check"><input type="checkbox" id="s-u-hold"> While mods are on, hold new game builds until I allow them (mods often break on game updates)</label>
+        <h2>Weekly events</h2>
+        <label for="s-ev">One per line: name | start | end | settings. Each start and end restarts the server with 5 and 1 minute warnings that announce the event; the normal values come back at the end. Write x2 to double whatever the server normally runs (ExpRate=x2 turns 2 into 4; x5 or x10 work too, up to x100), or a plain number to set it exactly. Each setting keeps to the most Warden allows for it (e.g. 50 for XP), and the server's events list says when a multiplier was held there.</label>
+        <textarea id="s-ev" rows="3" placeholder="Double XP weekend | Fri 18:00 | Sun 22:00 | ExpRate=x2, PalCaptureRate=x2"></textarea>
+        <h2>Keeping it healthy</h2>
+        <label for="s-h-frozen">Restart a server that's running but hasn't answered for this many minutes (0 = only tell me)</label><input id="s-h-frozen" type="number" min="0" max="60">
+        <label for="s-h-mem">Restart with warnings when the server uses more memory than this many GB (0 = off; Palworld's memory grows over days)</label><input id="s-h-mem" type="number" min="0" step="0.5">
+        <label for="s-h-pause">Pause the server after it's been empty this many minutes, and start it again when someone tries to join (0 = off; only when Warden runs the server; a paused server isn't in the community server list, so this suits private servers)</label><input id="s-h-pause" type="number" min="0" max="1440">
+        <h2>Allow-list</h2>
+        <label class="check"><input type="checkbox" id="s-a-on"> Only players on the allow-list may join (others are kicked as they arrive)</label>
+        <label for="s-a-msg">Message for people who aren't on it</label><input id="s-a-msg" placeholder="This server is invite-only right now.">
+        <h2>Starter kit</h2>
+        <label class="check"><input type="checkbox" id="s-k-on"> Give each new player a starter kit once (needs PalDefender)</label>
+        <label for="s-k-items">Items: game item IDs and counts, e.g. <code>PalSphere:10, Money:5000</code></label><input id="s-k-items" autocomplete="off" spellcheck="false">
+        <label for="s-k-pals">Pals: game Pal IDs and levels, e.g. <code>Anubis:10</code> (internal names: Lamball is SheepBall)</label><input id="s-k-pals" autocomplete="off" spellcheck="false">
+        <label for="s-k-msg">Message with it ({name} becomes their name)</label><input id="s-k-msg" placeholder="Welcome, {name}! Your starter kit is in your inventory.">
+        <p class="note">Given 30 seconds after a player first joins, once per player, and written to the activity log.</p>
+        <h2>News to Discord</h2>
+        <label class="check"><input type="checkbox" id="s-nd-on"> Post new entries of a news feed to a Discord channel (checked every 10 minutes)</label>
+        <label for="s-nd-feed">News feed (RSS or Atom), e.g. your website's feed</label><input id="s-nd-feed" autocomplete="off" spellcheck="false" placeholder="https://example.com/feed.php">
+        <label for="s-nd-hook">Discord webhook for the news channel (Channel settings → Integrations → Webhooks)</label><input id="s-nd-hook" type="password" autocomplete="new-password" spellcheck="false" placeholder="https://discord.com/api/webhooks/...">
+        <label for="s-nd-ping">Ping with each post: empty for none, @everyone, @here, or a role as &lt;@&amp;role id&gt;</label><input id="s-nd-ping" autocomplete="off" spellcheck="false">
+        <p class="note">Each post goes out once, with its title, summary and a link. Turning this on posts only the newest entry, and only if it's from the last 3 days, so older news isn't repeated.</p>
+        <h2>Public status page</h2>
+        <label class="check"><input type="checkbox" id="s-p-on"> A read-only status page (server name, online, player count) on its own port, 127.0.0.1:8284</label>
+        <label class="check"><input type="checkbox" id="s-p-names"> Also list who's online (names only)</label>
+        <label for="s-p-inv">Link on the page (optional, e.g. your Discord invite)</label><input id="s-p-inv" placeholder="https://discord.gg/..." autocomplete="off">
+        <label for="s-p-addr">Address for joining directly (optional; shown as you write it)</label><input id="s-p-addr" placeholder="play.example.com:8211" autocomplete="off" spellcheck="false">
+        <label for="s-p-rules">Rules, one per line (optional)</label><textarea id="s-p-rules" rows="4"></textarea>
+        <p class="note">It stays on this machine until you run <code>warden remote public on</code>, which publishes only this page to the internet through Tailscale Funnel.</p>
+        <h2>Server messages</h2>
+        <label class="check"><input type="checkbox" id="s-m-on"> Send messages in the game</label>
+        <label for="s-m-list">Messages, one per line, sent in turn while anyone is online (your Discord, website, rules, events)</label><textarea id="s-m-list" rows="4"></textarea>
+        <label for="s-m-every">Minutes between messages</label><input id="s-m-every" type="number" min="5" max="720" placeholder="20">
+        <label for="s-m-welcome">Welcome for each player who joins ({name} becomes their name; privately when PalDefender is connected)</label><input id="s-m-welcome" placeholder="Welcome to the server, {name}!">
+        <h2>Notifications</h2>
+        <label for="s-x-dc">Discord webhook (Server Settings → Integrations → Webhooks)</label><input id="s-x-dc" autocomplete="off" placeholder="https://discord.com/api/webhooks/...">
+        <label for="s-x-ntfy">ntfy topic address (phone push)</label><input id="s-x-ntfy" autocomplete="off" placeholder="https://ntfy.sh/your-secret-topic">
+        <label for="s-x-tok">ntfy access token (optional)</label><input id="s-x-tok" type="password" autocomplete="off">
+        <label class="check"><input type="checkbox" id="s-x-ok"> Also tell me when the nightly routine went fine</label>
+        <label class="check"><input type="checkbox" id="s-x-joins"> Tell me when players join and leave</label>
+        <label class="check"><input type="checkbox" id="s-x-live"> Keep a live server-status message in the Discord channel (updated every 2 minutes)</label>
+        <label for="s-x-swh">Status channel webhook (optional): post the live status in its own channel, e.g. a public #server-status, while alerts stay where they are. Empty = the alerts webhook above.</label><input id="s-x-swh" type="password" autocomplete="new-password" spellcheck="false" placeholder="https://discord.com/api/webhooks/...">
+        <div class="row start"><button class="btn" type="button" id="s-x-test">Send a test message</button></div>
+        <h2>Discord commands</h2>
+        <p class="note">Slash commands in your Discord server: /status for everyone; /players, /announce and /kick for your Moderator roles; also /ban, /save, /backup, /restart, /start and /stop for your Admin roles. Bans, restarts and stops ask "are you sure?" first. Every command is checked and recorded in Activity like the panel, and the bot never gets owner powers (settings, restores, accounts). Setup: create an application at discord.com/developers, copy its bot token, and invite it with the <code>applications.commands</code> and <code>bot</code> scopes. IDs: turn on Developer Mode in Discord, then right-click a server, role or channel → Copy ID.</p>
+        <p class="note" id="s-d-state" hidden></p>
+        <label for="s-d-tok">Bot token</label><input id="s-d-tok" type="password" autocomplete="off">
+        <label for="s-d-guild">Discord server ID</label><input id="s-d-guild" inputmode="numeric" autocomplete="off">
+        <label for="s-d-mod">Moderator role IDs (one per line)</label><textarea id="s-d-mod" rows="2"></textarea>
+        <label for="s-d-adm">Admin role IDs (one per line)</label><textarea id="s-d-adm" rows="2"></textarea>
+        <label for="s-d-chan">Only answer in this channel ID (optional)</label><input id="s-d-chan" inputmode="numeric" autocomplete="off">
+        <label for="s-d-chat">Chat channel ID (optional): anyone can use /chat there to talk into the game, one message per person every 15 seconds (needs PalDefender)</label><input id="s-d-chat" inputmode="numeric" autocomplete="off">
+        <h2>Starting and stopping the server</h2>
+        <label for="s-c-mode">Who runs the server</label><select id="s-c-mode"><option value="supervise">Warden runs it and restarts it after a crash</option><option value="external">Another program runs it (a service, a task, a host's panel)</option></select>
+        <div id="s-sup"><label for="s-c-exe">Server program (inside the server folder)</label><input id="s-c-exe">
+        <label for="s-c-args">Its options</label><input id="s-c-args">
+        <p class="note">Common options: <button type="button" class="small" data-arg="-publiclobby">-publiclobby</button> lists the server in the community browser; <button type="button" class="small" data-arg="-useperfthreads -NoAsyncLoadingThread -UseMultithreadForDS">performance threads</button> uses more CPU cores; <button type="button" class="small" data-arg="-port=8211">-port=8211</button> the game port.</p>
+        <label for="s-c-aff">CPU cores it may use (Windows; e.g. 8-11; empty = all)</label><input id="s-c-aff"></div>
+        <div id="s-ext"><label for="s-c-start">Command that starts it, one word per line</label><textarea id="s-c-start" rows="3"></textarea>
+        <label for="s-c-stop">Stop file a watchdog script respects (optional)</label><input id="s-c-stop"></div>
+        <div class="row"><button class="btn primary" type="submit">Save and restart Warden</button></div>
+        <p class="msg" id="set-msg" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="view-files" class="view" hidden>
+      <h1>Files</h1>
+      <p class="sub">The server's config, mod, PalDefender and log folders. Saving keeps the previous version (the last 20 of each file), and deleting moves a file to Warden's bin, so nothing here is final. World saves aren't here: use Backups.</p>
+      <div class="row start"><label for="f-root">Folder</label><select id="f-root"></select>
+        <button class="btn" type="button" id="f-up">Upload…</button><input type="file" id="f-file" hidden multiple></div>
+      <nav aria-label="Folder path" class="note" id="f-crumbs"></nav>
+      <section class="card form full" id="f-edit" hidden>
+        <h2 id="f-edit-name"></h2>
+        <label for="f-text" class="sr">File contents</label><textarea id="f-text" rows="22" spellcheck="false" class="mono"></textarea>
+        <div class="row start"><button class="btn primary" type="button" id="f-save">Save</button><button class="btn" type="button" id="f-close">Close</button>
+          <label for="f-vers" class="sr">Earlier versions</label><select id="f-vers"><option value="">Earlier versions…</option></select></div>
+        <p class="note" id="f-edit-note"></p>
+      </section>
+      <div class="card" id="f-list-card"><div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table>
+        <thead><tr><th>Name</th><th>Size</th><th>Changed</th><th><span class="sr">Actions</span></th></tr></thead>
+        <tbody id="f-rows"></tbody></table></div></div>
+    </section>
+
+    <section id="view-admins" class="view" hidden>
+      <h1>Accounts</h1>
+      <p class="sub">Accounts are for admins who sign in remotely, over your Tailscale network. On the server machine itself you never sign in. Moderators can announce, kick and message; admins can also ban, save, shut down, back up and change settings; owners can also manage accounts and restore backups.</p>
+      <div class="card"><div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table>
+        <thead><tr><th>Name</th><th>Role</th><th>Two-step</th><th>Added</th><th>Last sign-in</th><th><span class="sr">Actions</span></th></tr></thead>
+        <tbody id="userrows"></tbody></table></div></div>
+      <form class="card form" id="adduser">
+        <h2>Add an account</h2>
+        <label for="nu-name">Name</label><input id="nu-name" required autocomplete="off">
+        <label for="nu-pw">Password (at least 10 characters)</label><input id="nu-pw" type="password" required autocomplete="new-password">
+        <label for="nu-role">Role</label><select id="nu-role"><option value="moderator">Moderator</option><option value="admin">Admin</option><option value="owner">Owner</option></select>
+        <button class="btn primary" type="submit">Add</button>
+        <p class="msg" id="nu-msg" role="alert"></p>
+      </form>
+      <section class="card"><h2>API keys</h2>
+        <p class="note">For a bot or a website (a Discord bot, your site's server status). Send it as <code>Authorization: Bearer wk_…</code> to the administration port. A key acts as a moderator or an admin, never the owner, and everything it does is in the activity log.</p>
+        <form id="keyform" class="inline"><label for="key-name" class="sr">Key name</label><input id="key-name" placeholder="Name, e.g. discord-bot" autocomplete="off" spellcheck="false" required>
+          <label for="key-role" class="sr">Role</label><select id="key-role"><option value="moderator">Moderator (see, announce, kick)</option><option value="admin">Admin (also ban, restart, backups)</option></select><button>Make a key</button></form>
+        <div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table><thead><tr><th>Name</th><th>Role</th><th>Made</th><th>Last used</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="keyrows"></tbody></table></div></section>
+    </section>
+    <section id="view-phones" class="view" hidden>
+      <h1>Phones</h1>
+      <p class="sub">The Warden phone app talks to this panel over your Tailscale network, like a browser does (never the internet). Pair it with a one-time code: the phone then acts as your account, with your role. Revoke a phone here and it stops at once.</p>
+      <section class="card">
+        <h2>Pair a phone</h2>
+        <p class="note">In the app: Add server, then scan the code below (or type the address and the code). The code works once, for 10 minutes. On the server machine you can also run <code>warden pair</code>.</p>
+        <div class="row start"><button class="btn primary" id="pairbtn">Pair a phone</button></div>
+        <div class="pairbox" id="pairout" hidden>
+          <img class="pairqr" id="pairqr" alt="QR code to scan with the phone app" hidden>
+          <div>
+            <p class="note">Pairing code</p>
+            <p class="paircode" id="paircode"></p>
+            <p class="note" id="pairexp"></p>
+            <p class="note" id="pairurl"></p>
+          </div>
+        </div>
+      </section>
+      <section class="card"><h2>Paired phones</h2>
+        <div class="tablewrap" tabindex="0" role="region" aria-label="Table (scrolls sideways on small screens)"><table><thead><tr><th>Phone</th><th>Account</th><th>Role</th><th>Paired</th><th>Last seen</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="phonerows"></tbody></table></div></section>
+    </section>
+  </main>
+</div>
+
+<section class="gate" id="gate" hidden>
+  <form class="card form" id="gateform">
+    <h1 id="gatetitle">Sign in</h1>
+    <p class="sub" id="gatesub"></p>
+    <label for="g-name">Name</label><input id="g-name" required autocomplete="username" autocapitalize="none" spellcheck="false">
+    <label for="g-pw">Password</label><input id="g-pw" type="password" required autocomplete="current-password" autocapitalize="none" spellcheck="false">
+    <div id="codewrap" hidden><label for="g-code">6-digit code from your authenticator app</label><input id="g-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
+    <button class="btn primary" type="submit" id="gatebtn">Sign in</button>
+    <p class="msg" id="gatemsg" role="alert"></p>
+  </form>
+</section>
+
+<dialog id="dlg">
+  <form method="dialog" class="form" id="dlgform">
+    <h2 id="dlgtitle"></h2>
+    <p class="sub" id="dlgtext"></p>
+    <label for="dlginput" id="dlglabel"></label>
+    <input id="dlginput" autocomplete="off">
+    <div class="row"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" id="dlgok" value="ok">OK</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
