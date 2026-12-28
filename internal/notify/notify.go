@@ -67,6 +67,8 @@ type Notifier struct {
 	Cfg    Config
 	Server string // server name, for the title
 	HTTP   *http.Client
+	// Log is where delivery problems are written; nil = the standard log.
+	Log    func(format string, a ...any)
 	mu     sync.Mutex
 	recent map[string]time.Time
 }
@@ -115,6 +117,14 @@ func (n *Notifier) Send(ctx context.Context, lvl Level, key, title, body string)
 	}
 }
 
+func (n *Notifier) logf(format string, a ...any) {
+	if n.Log != nil {
+		n.Log(format, a...)
+		return
+	}
+	log.Printf(format, a...)
+}
+
 func (n *Notifier) post(ctx context.Context, u string, body []byte, h map[string]string) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
 	if err != nil {
@@ -125,12 +135,12 @@ func (n *Notifier) post(ctx context.Context, u string, body []byte, h map[string
 	}
 	resp, err := n.HTTP.Do(req)
 	if err != nil {
-		log.Printf("notify: couldn't reach %s", req.URL.Host) // never the full address: it is the secret
+		n.logf("notify: couldn't reach %s", req.URL.Host) // never the full address: it is the secret
 		return
 	}
 	resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		log.Printf("notify: %s answered %s", req.URL.Host, resp.Status)
+		n.logf("notify: %s answered %s", req.URL.Host, resp.Status)
 	}
 }
 

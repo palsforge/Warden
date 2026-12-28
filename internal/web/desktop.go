@@ -44,7 +44,7 @@ func (s *Server) desktopRoutes(mux *http.ServeMux) {
 	// forwarded requests carry headers that isLocal rejects).
 	mux.HandleFunc("GET /desktop/enter", func(w http.ResponseWriter, r *http.Request) {
 		if s.Desktop == nil || onLocalPort(r) {
-			http.Redirect(w, r, "/", http.StatusSeeOther) // the local port is the owner already
+			http.Redirect(w, r, s.Base+"/", http.StatusSeeOther) // the local port is the owner already
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
@@ -54,7 +54,7 @@ func (s *Server) desktopRoutes(mux *http.ServeMux) {
 			if tok, _, err = s.Auth.DesktopSession(account); err == nil {
 				http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Value: tok, Path: "/", HttpOnly: true,
 					SameSite: http.SameSiteStrictMode, MaxAge: int(auth.SessionLife / time.Second)})
-				http.Redirect(w, r, "/", http.StatusSeeOther)
+				http.Redirect(w, r, s.Base+"/", http.StatusSeeOther)
 				return
 			}
 			s.Store.Audit(account, "sign in", "", "desktop app sign-in failed: "+err.Error(), false)
@@ -63,6 +63,6 @@ func (s *Server) desktopRoutes(mux *http.ServeMux) {
 			http.Redirect(w, r, u, http.StatusSeeOther) // on this machine: the owner's panel
 			return
 		}
-		http.Redirect(w, r, "/", http.StatusSeeOther) // the sign-in page
+		http.Redirect(w, r, s.Base+"/", http.StatusSeeOther) // the sign-in page
 	})
 }

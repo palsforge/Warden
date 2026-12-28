@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -101,21 +102,144 @@ func find(name string) *command {
 	return nil
 }
 
-// register replaces the server's commands with Warden's.
-func (b *Bot) register(ctx context.Context) error {
+// mainValue is the "server" option's value for the bot's own server. No other server can be
+// named that (package servers refuses it).
+const mainValue = "main"
+
+func (b *Bot) extras() []Target {
+	if b.Extra == nil {
+		return nil
+	}
+	return b.Extra()
+}
+
+// mainLabel is how the bot's own server is shown in the "server" option.
+func (b *Bot) mainLabel(extra []Target) string {
+	l := strings.TrimSpace(b.MainName)
+	if l == "" {
+		return mainValue
+	}
+	for _, t := range extra {
+		if t.Name == l { // a game named like another server's short name: keep the choices apart
+			return clip(l, 90) + " (main)"
+		}
+	}
+	return clip(l, 100)
+}
+
+// serverOption is the optional "server" option every command but /chat gets when Warden runs
+// several servers (/chat goes by channel). Discord allows 25 choices; past that it is typed.
+func (b *Bot) serverOption(extra []Target) map[string]any {
+	main := b.mainLabel(extra)
+	o := map[string]any{"type": optString, "name": "server", "description": clip("Which game server (default: "+main+")", 100), "required": false}
+	if len(extra) < 25 {
+		choices := []map[string]string{{"name": main, "value": mainValue}}
+		for _, t := range extra {
+			choices = append(choices, map[string]string{"name": t.Name, "value": t.Name})
+		}
+		o["choices"] = choices
+	}
+	return o
+}
+
+// defs is the commands as Discord is given them.
+func (b *Bot) defs() []map[string]any {
+	extra := b.extras()
 	var defs []map[string]any
 	for _, c := range commands {
+		opts := c.options
+		if len(extra) > 0 && c.name != "chat" {
+			opts = append(slices.Clone(opts), b.serverOption(extra)) // optional, so it goes last
+		}
 		d := map[string]any{"name": c.name, "description": c.desc, "type": 1, "contexts": []int{0}}
-		if len(c.options) > 0 {
-			d["options"] = c.options
+		if len(opts) > 0 {
+			d["options"] = opts
 		}
 		defs = append(defs, d)
 	}
+	return defs
+}
+
+// register replaces the server's commands with Warden's.
+func (b *Bot) register(ctx context.Context) error {
+	b.regMu.Lock()
+	defer b.regMu.Unlock()
+	defs := b.defs()
 	b.mu.Lock()
 	app := b.appID
 	b.mu.Unlock()
 	_, err := b.rest(ctx, "PUT", "/applications/"+app+"/guilds/"+b.Cfg.Guild+"/commands", defs, nil)
+	if err == nil {
+		buf, _ := json.Marshal(defs)
+		b.mu.Lock()
+		b.sent = string(buf)
+		b.mu.Unlock()
+	}
 	return err
+}
+
+// Refresh registers the commands again when they have changed since the last time: a game
+// server was added to Warden or removed. Before the bot has connected it does nothing, because
+// connecting registers them.
+func (b *Bot) Refresh(ctx context.Context) {
+	buf, _ := json.Marshal(b.defs())
+	b.mu.Lock()
+	skip := b.appID == "" || b.sent == string(buf)
+	b.mu.Unlock()
+	if skip {
+		return
+	}
+	if err := b.register(ctx); err != nil {
+		b.logf("registering commands: %v", err)
+		return
+	}
+	b.logf("commands updated: Warden now runs %d game server(s)", len(b.extras())+1)
+}
+
+// targetKey carries the game server a command is for, when it isn't the bot's own.
+type targetKey struct{}
+
+func targetOf(ctx context.Context) (Target, bool) {
+	t, ok := ctx.Value(targetKey{}).(Target)
+	return t, ok
+}
+
+// call is the panel API of the game server this command is for.
+func (b *Bot) call(ctx context.Context) Call {
+	if t, ok := targetOf(ctx); ok && t.Call != nil {
+		return t.Call
+	}
+	return b.Call
+}
+
+// route reads the "server" option and points ctx at that game server. No option (or the bot's
+// own server) leaves ctx alone. A name Warden doesn't have is refused, never sent to another
+// server: Discord may still show a server that was just removed.
+func (b *Bot) route(ctx context.Context, args map[string]any) (context.Context, string) {
+	v := str(args, "server")
+	if v == "" || v == mainValue {
+		return ctx, ""
+	}
+	for _, t := range b.extras() {
+		if t.Name != v {
+			continue
+		}
+		if t.Call == nil {
+			return ctx, "Warden isn't running " + v + " right now: " + t.Down
+		}
+		return context.WithValue(ctx, targetKey{}, t), ""
+	}
+	return ctx, "Warden has no server named " + clip(v, 40) + "; it may take a minute for Discord to catch up after a server is added or removed."
+}
+
+// chatTarget is the other game server whose chat channel this is, if any.
+func (b *Bot) chatTarget(channel string) (Target, bool) {
+	for _, t := range b.extras() {
+		if t.ChatChannel != "" && t.ChatChannel == channel && t.Chat != nil {
+			return t, true
+		}
+	}
+	return Target{}, false
 }
 
 type interaction struct {
@@ -166,13 +290,17 @@ func (b *Bot) interaction(ctx context.Context, raw json.RawMessage) {
 		return
 	}
 	if in.Type == 2 && in.Data.Name == "chat" { // /chat lives in its own channel, whatever Channel says
-		if b.Cfg.ChatChannel == "" || b.Chat == nil {
-			say("Chat to the game isn't switched on.")
-			return
-		}
-		if in.Channel != b.Cfg.ChatChannel {
-			say("Use /chat in <#" + b.Cfg.ChatChannel + ">.")
-			return
+		if t, ok := b.chatTarget(in.Channel); ok && (b.Chat == nil || in.Channel != b.Cfg.ChatChannel) {
+			ctx = context.WithValue(ctx, targetKey{}, t) // another game server's chat channel
+		} else {
+			if b.Cfg.ChatChannel == "" || b.Chat == nil {
+				say("Chat to the game isn't switched on.")
+				return
+			}
+			if in.Channel != b.Cfg.ChatChannel {
+				say("Use /chat in <#" + b.Cfg.ChatChannel + ">.")
+				return
+			}
 		}
 	} else if b.Cfg.Channel != "" && in.Channel != b.Cfg.Channel && in.Type != 4 {
 		say("Use Warden's commands in <#" + b.Cfg.Channel + ">.")
@@ -197,7 +325,12 @@ func (b *Bot) interaction(ctx context.Context, raw json.RawMessage) {
 			}
 		}
 		var choices []map[string]string
-		for _, p := range b.online(ctx, role, who) {
+		actx, bad := b.route(ctx, args) // the players of the server picked so far
+		if bad != "" {
+			reply(8, map[string]any{"choices": []any{}})
+			return
+		}
+		for _, p := range b.online(actx, role, who) {
 			if typed == "" || strings.Contains(strings.ToLower(p.Name), strings.ToLower(typed)) {
 				choices = append(choices, map[string]string{"name": clip(p.Name, 100), "value": p.UserID})
 			}
@@ -216,6 +349,11 @@ func (b *Bot) interaction(ctx context.Context, raw json.RawMessage) {
 			say("Your Discord roles don't allow /" + c.name + ". Ask an admin to give you Warden's " + c.min + " role.")
 			return
 		}
+		rctx, bad := b.route(ctx, args)
+		if bad != "" {
+			say(bad)
+			return
+		}
 		if c.confirm != "" {
 			id := nonce()
 			b.mu.Lock()
@@ -226,14 +364,14 @@ func (b *Bot) interaction(ctx context.Context, raw json.RawMessage) {
 			}
 			b.pending[id] = pendingAction{user: in.Member.User.ID, command: c.name, args: args, expires: time.Now().Add(2 * time.Minute)}
 			b.mu.Unlock()
-			reply(4, map[string]any{"content": "Are you sure? " + describe(c.name, args), "flags": ephemeral, "allowed_mentions": map[string]any{"parse": []string{}},
+			reply(4, map[string]any{"content": "Are you sure? " + describe(c.name, args) + b.onServer(args), "flags": ephemeral, "allowed_mentions": map[string]any{"parse": []string{}},
 				"components": []any{map[string]any{"type": 1, "components": []any{
 					map[string]any{"type": 2, "style": 4, "label": c.confirm, "custom_id": "yes:" + id},
 					map[string]any{"type": 2, "style": 2, "label": "Cancel", "custom_id": "no:" + id},
 				}}}})
 			return
 		}
-		b.execute(ctx, in, c, role, who, args, false)
+		b.execute(rctx, in, c, role, who, args, false)
 	case 3: // a button on a confirmation
 		yes, id, _ := strings.Cut(in.Data.CustomID, ":")
 		b.mu.Lock()
@@ -258,7 +396,12 @@ func (b *Bot) interaction(ctx context.Context, raw json.RawMessage) {
 				update("Your Discord roles no longer allow that.")
 				return
 			}
-			b.execute(ctx, in, c, role, who, p.args, true)
+			rctx, bad := b.route(ctx, p.args) // looked up again: the server may be gone by now
+			if bad != "" {
+				update(bad)
+				return
+			}
+			b.execute(rctx, in, c, role, who, p.args, true)
 		}
 	}
 }
@@ -279,7 +422,7 @@ func (b *Bot) execute(ctx context.Context, in interaction, c *command, role, who
 			b.logf("answering: %v", err)
 			return
 		}
-		text := c.run(b, ctx, role, who, args)
+		text := b.labelled(ctx, c, c.run(b, ctx, role, who, args))
 		b.mu.Lock()
 		app := b.appID
 		b.mu.Unlock()
@@ -288,7 +431,7 @@ func (b *Bot) execute(ctx context.Context, in interaction, c *command, role, who
 		}
 		return
 	}
-	text := clip(c.run(b, ctx, role, who, args), 1900)
+	text := clip(b.labelled(ctx, c, c.run(b, ctx, role, who, args)), 1900)
 	kind, data := 4, map[string]any{"content": text, "flags": flags, "allowed_mentions": map[string]any{"parse": []string{}}}
 	if fromButton {
 		kind, data = 7, map[string]any{"content": text, "components": []any{}, "allowed_mentions": map[string]any{"parse": []string{}}}
@@ -296,6 +439,27 @@ func (b *Bot) execute(ctx context.Context, in interaction, c *command, role, who
 	if _, err := b.rest(ctx, "POST", "/interactions/"+in.ID+"/"+in.Token+"/callback", map[string]any{"type": kind, "data": data}, nil); err != nil {
 		b.logf("answering: %v", err)
 	}
+}
+
+// labelled puts the server's short name in front of an answer about one of the other game
+// servers, so "Server stopped." can't be read as the wrong one. /chat already goes by channel.
+func (b *Bot) labelled(ctx context.Context, c *command, text string) string {
+	if t, ok := targetOf(ctx); ok && c.name != "chat" {
+		return "[" + t.Name + "] " + text
+	}
+	return text
+}
+
+// onServer names the game server in an "are you sure?" question when there are several.
+func (b *Bot) onServer(args map[string]any) string {
+	extra := b.extras()
+	if len(extra) == 0 {
+		return ""
+	}
+	if v := str(args, "server"); v != "" && v != mainValue {
+		return " Server: " + clip(v, 40) + "."
+	}
+	return " Server: " + b.mainLabel(extra) + "."
 }
 
 func allows(role, min string) bool {
@@ -341,7 +505,7 @@ func clip(s string, n int) string {
 
 // post calls an action and turns the answer into a sentence.
 func (b *Bot) post(ctx context.Context, role, who, path string, body map[string]any, ok string) string {
-	code, data := b.Call(ctx, role, who, "POST", path, body)
+	code, data := b.call(ctx)(ctx, role, who, "POST", path, body)
 	if code >= 200 && code < 300 {
 		return ok
 	}
@@ -382,7 +546,7 @@ func (b *Bot) status(ctx context.Context, role, who string) (*statusView, error)
 	if role == RoleNone { // /status for everyone: read it as a moderator, show only the public part
 		role = RoleModerator
 	}
-	code, data := b.Call(ctx, role, who, "GET", "/api/status", nil)
+	code, data := b.call(ctx)(ctx, role, who, "GET", "/api/status", nil)
 	if code != 200 {
 		return nil, fmt.Errorf("Warden answered %d", code)
 	}
@@ -468,19 +632,23 @@ func (b *Bot) cmdChat(ctx context.Context, _, who string, a map[string]any) stri
 		return "Say something first."
 	}
 	text = clip(text, 150)
+	chat, server := b.Chat, ""
+	if t, ok := targetOf(ctx); ok { // another game server's chat channel
+		chat, server = t.Chat, t.Name
+	}
 	b.mu.Lock()
 	if b.lastChat == nil {
-		b.lastChat = map[string]time.Time{}
+		b.lastChat, b.chatAt = map[string]time.Time{}, map[string]time.Time{}
 	}
-	now := time.Now()
-	if now.Sub(b.lastChat[name]) < 15*time.Second || now.Sub(b.chatAt) < 3*time.Second {
+	now, user := time.Now(), server+"\x00"+name
+	if now.Sub(b.lastChat[user]) < 15*time.Second || now.Sub(b.chatAt[server]) < 3*time.Second {
 		b.mu.Unlock()
 		return "Slow down a little: one message every 15 seconds."
 	}
-	b.lastChat[name], b.chatAt = now, now
+	b.lastChat[user], b.chatAt[server] = now, now
 	b.mu.Unlock()
 	line := "[Discord] " + clip(name, 32) + ": " + text
-	if err := b.Chat(ctx, line); err != nil {
+	if err := chat(ctx, line); err != nil {
 		b.logf("chat to game: %v", err)
 		return "Couldn't reach the game right now."
 	}

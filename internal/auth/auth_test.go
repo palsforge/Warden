@@ -101,3 +101,32 @@ func TestTwoStepSignIn(t *testing.T) {
 		t.Fatal("off again")
 	}
 }
+
+func TestSetPassword(t *testing.T) {
+	a := newAuth(t)
+	if err := a.AddUser("owner1", "correct horse battery", Owner); err != nil {
+		t.Fatal(err)
+	}
+	tok, _, err := a.Login("owner1", "correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetPassword("owner1", "short"); err == nil {
+		t.Fatal("a short password was accepted")
+	}
+	if err := a.SetPassword("nobody", "a long enough password"); err == nil {
+		t.Fatal("an unknown account was accepted")
+	}
+	if err := a.SetPassword("owner1", "a brand new password"); err != nil {
+		t.Fatal(err)
+	}
+	if a.Session(tok) != nil {
+		t.Fatal("the old session still works after the reset")
+	}
+	if _, _, err := a.Login("owner1", "correct horse battery"); err == nil {
+		t.Fatal("the old password still works")
+	}
+	if _, _, err := a.Login("owner1", "a brand new password"); err != nil {
+		t.Fatalf("the new password doesn't work: %v", err)
+	}
+}

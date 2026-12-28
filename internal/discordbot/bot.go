@@ -92,6 +92,18 @@ func (c Config) RoleFor(roles []string) string {
 // HTTP status and body. Warden's web server provides it.
 type Call func(ctx context.Context, role, who, method, path string, body any) (int, []byte)
 
+// Target is one more game server the bot answers for, besides the one it was set up on (one
+// Warden can run several). The bot's own settings (token, Discord server, roles, channel) stay
+// the first server's; a Target only says where a command goes.
+type Target struct {
+	Name string // the server's short name: the value of the commands' "server" option
+	Call Call   // nil when Warden isn't running that server; Down says why
+	Down string
+	// Chat and ChatChannel: /chat in that channel talks into this server's game.
+	Chat        func(ctx context.Context, text string) error
+	ChatChannel string
+}
+
 // Bot is one connection to Discord.
 type Bot struct {
 	Cfg  Config
@@ -99,15 +111,22 @@ type Bot struct {
 	// Chat sends a line into the game (PalDefender's broadcast); nil turns /chat off.
 	Chat func(ctx context.Context, text string) error
 	Log  func(format string, a ...any)
-	API  string // Discord's REST base; tests point it elsewhere
-	HTTP *http.Client
+	// Extra lists Warden's other game servers, when it runs several. While it returns any, the
+	// commands get a "server" option; with none they are exactly as they always were.
+	Extra func() []Target
+	// MainName is what the bot's own server is called in the "server" option.
+	MainName string
+	API      string // Discord's REST base; tests point it elsewhere
+	HTTP     *http.Client
 
 	mu       sync.Mutex
 	state    string
 	appID    string
 	pending  map[string]pendingAction
-	lastChat map[string]time.Time // per Discord user, for /chat's cooldown
-	chatAt   time.Time            // last /chat from anyone
+	lastChat map[string]time.Time // per game server and Discord user, for /chat's cooldown
+	chatAt   map[string]time.Time // last /chat from anyone, per game server
+	regMu    sync.Mutex           // one registration at a time, so the newest list wins
+	sent     string               // the commands as last registered
 }
 
 type pendingAction struct {

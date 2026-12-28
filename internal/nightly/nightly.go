@@ -53,6 +53,10 @@ type Backups struct {
 	Cfg     config.Warden
 	DataDir string
 	Now     func() time.Time
+	Notify  *notify.Notifier // for the "much smaller than usual" alert (nil: none)
+	// NoState leaves out the state backup (Warden's own data): for the quick backups taken before
+	// a player action, which only need the world.
+	NoState bool
 	made    []*backup.Archive
 }
 
@@ -91,7 +95,18 @@ func (b *Backups) MakeAll(ctx context.Context) ([]string, error) {
 		return nil, fmt.Errorf("data backup: %w", err)
 	}
 	b.made = append(b.made, a)
+	b.noteSize(a)
 	names := []string{a.Name}
+	if !b.NoState {
+		st, err := b.makeState(t)
+		if err != nil {
+			return names, fmt.Errorf("Warden's own data: %w", err)
+		}
+		if st != nil {
+			b.made = append(b.made, st)
+			names = append(names, st.Name)
+		}
+	}
 	if b.WantImage() {
 		img, err := backup.Make(b.LocalDir(), backup.FileName(b.Cfg.Backups.Tag, backup.Server, t), b.Cfg.ServerDir, []string{"."}, skipImage)
 		if err != nil {
@@ -266,17 +281,27 @@ func (g Game) Alive(ctx context.Context) bool {
 
 // Runner runs the routine on schedule or on request, one at a time.
 type Runner struct {
-	Cfg        config.Warden
-	Game       routine.Game
-	Host       *host.Host
-	Backups    *Backups
-	Store      *store.Store
-	Notify     *notify.Notifier
-	Mods       *mods.Manager
+	Cfg     config.Warden
+	Game    routine.Game
+	Host    *host.Host
+	Backups *Backups
+	Store   *store.Store
+	Notify  *notify.Notifier
+	Mods    *mods.Manager
+	// Log is where the routine's log lines go; nil = the standard log.
+	Log        func(format string, a ...any)
 	mu         sync.Mutex
 	busy       bool
 	stepNow    string
 	autoPaused atomic.Bool // stopped by auto-pause (not by an admin)
+}
+
+func (r *Runner) logf(format string, a ...any) {
+	if r.Log != nil {
+		r.Log(format, a...)
+		return
+	}
+	log.Printf(format, a...)
 }
 
 // Begin claims the server for one operation (the routine, a restore, a mod change, a restart, a
@@ -309,7 +334,7 @@ func (r *Runner) RunNow(ctx context.Context, kind string, warn []int, update boo
 	p.BeforeStart = r.WhileStopped
 	rep := routine.Run(ctx, p, r.Game, r.Host, r.Backups)
 	r.Store.AddRun(kind, rep.Started, rep.OK, rep)
-	log.Printf("%s routine finished: ok=%v", kind, rep.OK)
+	r.logf("%s routine finished: ok=%v", kind, rep.OK)
 	r.tell(kind, rep)
 	return rep, nil
 }
@@ -395,7 +420,7 @@ func (r *Runner) Schedule(ctx context.Context) {
 	for {
 		stop := NextRun(r.Cfg.Nightly.Time, time.Now().Add(time.Duration(lead)*time.Minute))
 		begin := stop.Add(-time.Duration(lead) * time.Minute)
-		log.Printf("nightly routine: next at %s (warnings from %s)", stop.Format("Mon 15:04"), begin.Format("15:04"))
+		r.logf("nightly routine: next at %s (warnings from %s)", stop.Format("Mon 15:04"), begin.Format("15:04"))
 		select {
 		case <-ctx.Done():
 			return

@@ -1,7 +1,35 @@
 # Changelog
 
-## Unreleased
+## Unreleased (1.1.0)
 
+- **One Warden for several game servers.** Add each extra server in Settings ("Add a server") or
+  with `warden servers add`; a picker at the top of the panel switches between them. Each server
+  keeps its own data, backups, schedule and settings. You sign in once for all of them, and one
+  Discord bot answers for all of them (its commands get a `server` choice). With one server,
+  nothing changes. One Warden per server still works; the README says how to move over.
+- **Player history is kept per world.** First joined, last seen and time played now belong to the
+  world the server is running, so a fresh world starts a fresh history.
+- **Move a character to another login.** For a player who changed platform (Steam to PlayStation,
+  or back) or whose account ID changed: on the player page, an admin picks the new login, checks the
+  preview and types the character's name. Warden stops the server the safe way, makes a verified
+  backup, swaps the two player IDs in Level.sav and the players' own files, checks the result and
+  starts the server again; Undo puts the files back from that backup. If the new login already has
+  a character, the two trade places (the owner only). Panel only: never through an API key or the
+  Discord bot, and not something players can ask for.
+- **`warden passwd <name>`** sets a new password for an account from the machine's own command line,
+  for an owner who has forgotten theirs (before, the only way back in was making a second owner
+  account). `-no-2fa` also turns off the account's two-step sign-in, for a lost authenticator. It is
+  written to the audit log, and sign-ins already open in that Warden end.
+- **"A backup is much smaller than usual."** When a new data backup comes out under half the
+  typical size of the ones before it (the middle of the last seven), Warden says so on the Backups
+  page and sends one alert, and keeps the last normal-sized backup from being pruned. That is
+  expected after a fresh world or a wipe, and an admin dismisses it; if nothing like that happened,
+  the world may have been lost. After a dismissal only newer backups set the usual size.
+- **Warden's own data is backed up.** Each nightly backup now also makes a small
+  `<tag>-state-<date>.zip` of Warden's data folder: its database (copied safely while Warden runs),
+  settings and records. It goes to the same second places and follows the same retention. Left out:
+  backups, logs, the desktop window's browser profile and the SFTP private key. The quick backups
+  taken before a player reset or wipe don't include it.
 - **Easier to trust an unsigned download.** Each GitHub release now carries a build provenance
   attestation (proof of which commit and workflow built each file) alongside the SHA-256 checksums,
   and the release notes say how to check them. New guide: [Check your download](docs/verify-download.md).

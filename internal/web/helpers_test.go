@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"strings"
 	"testing"
 )
@@ -35,3 +36,6 @@ func signIn(t *testing.T, c *client, name string) {
 	}
 	c.csrf = out["csrf"].(string)
 }
+
+// newJar is an empty cookie jar, for a client of its own.
+func newJar() http.CookieJar { j, _ := cookiejar.New(nil); return j }

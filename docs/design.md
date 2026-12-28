@@ -19,7 +19,7 @@ for now: the project is too new; Smart App Control blocks unsigned programs).
 | Backups: data + image, checksums, verified second places (folder, SFTP, S3, WebDAV), retention, pins, proven restores, download | done |
 | Restore: preview, safety backup, reversible (tested live) | done |
 | Server control: supervise (crash restarts, CPU cores) or external (watchdog / service) | done |
-| Several servers on one machine (one Warden each, switcher); several worlds per server | done |
+| Several servers on one machine (one Warden for all of them: own data per server, one sign-in, one Discord bot, server picker; one Warden each still works); several worlds per server | done |
 | Frozen-server and memory restarts (capped), save watchdog, auto-pause when empty | done |
 | Game settings editor, presets, import/export, Engine.ini, weekly events | done |
 | Mods: scan, mistakes, on/off, zip install, update hold while mods are on | done |
@@ -30,7 +30,7 @@ for now: the project is too new; Smart App Control blocks unsigned programs).
 | Signed Windows release; self-update | after code signing |
 | Translations | 1.1 |
 | Player reset / full wipe (danger zone), with backup, checks and undo | done (rc.4): see §7 |
-| Character / host-save migration | not planned yet: Warden now reads the Oodle saves (pure Go) and can write them back, but moving characters between worlds needs more of the format than a wipe does |
+| Character move to another login (same world): ID swap with backup, checks and undo | done (1.1.0); moving between worlds not planned |
 | Discord command bot | done (rc.4): slash commands mapped to Warden roles, audited |
 | File manager | done (rc.4): config/mod/PalDefender/log folders, versions kept, bin for deletes |
 

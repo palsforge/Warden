@@ -79,7 +79,7 @@ tailnet only:
 ```
 
 Make accounts with `docker compose exec -T warden warden adduser moss owner -data /data` (then
-type the password). Never publish 8282 (the local, no-sign-in port), 8283 or 8212 with `ports:`.
+type the password); `warden passwd moss -data /data` sets a new one if it's forgotten. Never publish 8282 (the local, no-sign-in port), 8283 or 8212 with `ports:`.
 
 **Limits in Docker:** the "Can players get in?" check can't read the host's firewall from inside
 a container, and Warden can't pin CPU cores (use the compose file's `cpus:` instead).

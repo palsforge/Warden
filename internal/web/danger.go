@@ -19,7 +19,7 @@ import (
 
 // The player page's danger zone: reset a character, or wipe a player from the world (see
 // package playerwipe). Admins and the owner only, in the panel only: never through an API key,
-// the Discord bot or a phone. Removing a lone guild's bases on the way needs the owner, as base
+// or the Discord bot. Removing a lone guild's bases on the way needs the owner, as base
 // deletion does elsewhere.
 
 var wipeEngines sync.Map // *Server -> *playerwipe.Engine
@@ -36,34 +36,7 @@ func (s *Server) wipeEngine() *playerwipe.Engine {
 		Game:         c.Runner.Game,
 		Host:         c.Host,
 		Begin:        c.Runner.Begin,
-		Backup: func(ctx context.Context) (string, string, error) {
-			b := *c.Runner.Backups
-			b.Cfg.Backups.Image = "off"
-			// Names go by the second: never reuse one (an undo's safety backup must not replace
-			// the backup the undo restores from).
-			at := time.Now()
-			for i := 0; i < 600; i++ {
-				if _, err := os.Stat(filepath.Join(b.LocalDir(), backup.FileName(b.Cfg.Backups.Tag, backup.Data, at))); err != nil {
-					break
-				}
-				at = at.Add(time.Second)
-			}
-			b.Now = func() time.Time { return at }
-			names, err := b.MakeAll(ctx)
-			if err != nil {
-				return "", "", err
-			}
-			a, err := c.Runner.FindArchive(0, names[0])
-			if err != nil {
-				return "", "", err
-			}
-			if err := backup.Verify(a); err != nil {
-				return "", "", err
-			}
-			// Kept past the usual pruning, so the action can still be undone.
-			backup.Pin(c.Runner.Backups.LocalDir(), a.Name, "made before a player reset or wipe (for its undo)")
-			return a.Name, a.Path, nil
-		},
+		Backup:       s.safetyBackup("made before a player reset or wipe (for its undo)"),
 		Ban: func(ctx context.Context, userID, reason string) error {
 			err := s.Game.Ban(ctx, userID, reason)
 			if err == nil {
@@ -97,7 +70,42 @@ func (s *Server) wipeEngine() *playerwipe.Engine {
 	return v.(*playerwipe.Engine)
 }
 
-// panelOnly refuses requests from API keys, the Discord bot and phones.
+// safetyBackup makes the verified, pinned data backup that character actions take before they
+// change anything (and that their undo restores from). why is what the pin says.
+func (s *Server) safetyBackup(why string) func(ctx context.Context) (string, string, error) {
+	c := s.Control
+	return func(ctx context.Context) (string, string, error) {
+		b := *c.Runner.Backups
+		b.Cfg.Backups.Image = "off"
+		b.NoState = true // the world is what an undo needs; Warden's own data isn't
+		// Names go by the second: never reuse one (an undo's safety backup must not replace
+		// the backup the undo restores from).
+		at := time.Now()
+		for i := 0; i < 600; i++ {
+			if _, err := os.Stat(filepath.Join(b.LocalDir(), backup.FileName(b.Cfg.Backups.Tag, backup.Data, at))); err != nil {
+				break
+			}
+			at = at.Add(time.Second)
+		}
+		b.Now = func() time.Time { return at }
+		names, err := b.MakeAll(ctx)
+		if err != nil {
+			return "", "", err
+		}
+		a, err := c.Runner.FindArchive(0, names[0])
+		if err != nil {
+			return "", "", err
+		}
+		if err := backup.Verify(a); err != nil {
+			return "", "", err
+		}
+		// Kept past the usual pruning, so the action can still be undone.
+		backup.Pin(c.Runner.Backups.LocalDir(), a.Name, why)
+		return a.Name, a.Path, nil
+	}
+}
+
+// panelOnly refuses requests from API keys and the Discord bot.
 func panelOnly(w http.ResponseWriter, r *http.Request) bool {
 	if _, bot := r.Context().Value(botKey{}).(*auth.Session); bot || (strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") && !onLocalPort(r)) {
 		fail(w, http.StatusForbidden, "this is done in the panel only")

@@ -29,6 +29,7 @@ import (
 const (
 	Data   = "data"
 	Server = "server"
+	State  = "state" // Warden's own data: accounts, settings, records
 )
 
 // Archive is one finished backup file.
@@ -43,7 +44,7 @@ type Archive struct {
 	When   time.Time `json:"when"`
 }
 
-var nameRe = regexp.MustCompile(`^([a-z0-9]+)-(data|server)-(\d{8})-(\d{6}|\d{4})\.zip$`)
+var nameRe = regexp.MustCompile(`^([a-z0-9]+)-(data|server|state)-(\d{8})-(\d{6}|\d{4})\.zip$`)
 
 // FileName is the archive name for a server tag, kind and time.
 func FileName(tag, kind string, t time.Time) string {

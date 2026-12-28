@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,7 +125,7 @@ func TestDangerZone(t *testing.T) {
 	if code, out := c.do("GET", "/api/players/danger?uid="+uid, nil, false); code != 200 || out["preview"] != nil || len(out["actions"].([]any)) != 1 {
 		t.Fatalf("after reset: %d %v", code, out)
 	}
-	code, out = c.do("POST", "/api/players/danger/undo", map[string]any{"id": rec["id"]}, true)
+	code, out = postWhenFree(c, "/api/players/danger/undo", map[string]any{"id": rec["id"]})
 	if code != 202 {
 		t.Fatalf("undo: %d %v", code, out)
 	}
@@ -154,5 +155,17 @@ func TestDangerZone(t *testing.T) {
 		if !seen[a] {
 			t.Fatalf("audit lacks %q: %+v", a, log)
 		}
+	}
+}
+
+// postWhenFree posts, retrying for a moment while the server is still claimed: an action's record
+// says "done" a moment before the action lets go of the server.
+func postWhenFree(c *client, path string, body map[string]any) (int, map[string]any) {
+	for i := 0; ; i++ {
+		code, out := c.do("POST", path, body, true)
+		if e, _ := out["error"].(string); code != 409 || !strings.HasPrefix(e, "busy") || i == 40 {
+			return code, out
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }

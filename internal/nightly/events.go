@@ -3,7 +3,6 @@ package nightly
 import (
 	"context"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/palsforge/warden/internal/config"
@@ -61,7 +60,7 @@ func (r *Runner) RunEvents(ctx context.Context, evs []events.Event) {
 			}
 			apply, notes := events.Resolve(want.Settings, normal) // "x2" becomes twice the normal value
 			for _, s := range notes {                             // shown in the panel's events and the log
-				log.Printf("event %s: %s", want.Name, s)
+				r.logf("event %s: %s", want.Name, s)
 				r.Store.AddEvent(time.Now(), "event", want.Name+": "+s)
 			}
 			gamesettings.AddPending(data, apply)

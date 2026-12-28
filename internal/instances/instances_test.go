@@ -1,8 +1,11 @@
 package instances
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -37,5 +40,36 @@ func TestAnnounceListAndPorts(t *testing.T) {
 	}
 	if Tag("pvp-2") != "palpvp2" {
 		t.Fatal(Tag("pvp-2"))
+	}
+}
+
+func TestHolderFindsTheWardenThatHasAFolder(t *testing.T) {
+	d, game, extra := t.TempDir(), t.TempDir(), t.TempDir()
+	Announce(d, Entry{Name: "", Local: "127.0.0.1:8282", Admin: "127.0.0.1:8283", ServerDir: t.TempDir(), Also: []string{extra}})
+	Announce(d, Entry{Name: "pvp", Local: "127.0.0.1:8292", Admin: "127.0.0.1:8293", ServerDir: game})
+	b, _ := os.ReadFile(filepath.Join(Dir(d), "pvp.json"))
+	if !strings.Contains(string(b), `"serverDir"`) {
+		t.Fatalf("the folder must be written to the file: %s", b)
+	}
+	if e, ok := Holder(d, "", game+string(filepath.Separator)); !ok || e.Name != "pvp" {
+		t.Fatalf("pvp has that folder: %+v %v", e, ok)
+	}
+	if e, ok := Holder(d, "pvp", extra); !ok || e.Name != "" {
+		t.Fatalf("the main Warden runs that folder as an extra server: %+v %v", e, ok)
+	}
+	if _, ok := Holder(d, "pvp", game); ok {
+		t.Fatal("a Warden's own entry doesn't count")
+	}
+	if _, ok := Holder(d, "", t.TempDir()); ok {
+		t.Fatal("nobody has that folder")
+	}
+	if runtime.GOOS == "windows" != SameDir(filepath.Join(game, "Pal"), filepath.Join(game, "PAL")) {
+		t.Fatal("letter case counts everywhere but on Windows")
+	}
+	// A Warden that stopped more than 3 minutes ago no longer holds anything.
+	stale, _ := json.Marshal(Entry{Name: "pvp", Local: "127.0.0.1:8292", Admin: "127.0.0.1:8293", ServerDir: game, Updated: time.Now().Add(-4 * time.Minute)})
+	os.WriteFile(filepath.Join(Dir(d), "pvp.json"), stale, 0o644)
+	if _, ok := Holder(d, "", game); ok {
+		t.Fatal("an entry older than 3 minutes is a Warden that has stopped")
 	}
 }

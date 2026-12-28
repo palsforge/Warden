@@ -32,7 +32,7 @@ func Platform(userID string) string {
 }
 
 // SampleOnce takes one sample now.
-func SampleOnce(ctx context.Context, game *palworld.Client, st *store.Store) {
+func SampleOnce(ctx context.Context, game *palworld.Client, st *store.Store, world func() string) {
 	now := time.Now().Unix()
 	m, err := game.Metrics(ctx)
 	if err != nil {
@@ -46,22 +46,26 @@ func SampleOnce(ctx context.Context, game *palworld.Client, st *store.Store) {
 	if err != nil {
 		return
 	}
+	w := ""
+	if world != nil {
+		w = world()
+	}
 	for _, p := range ps {
 		if p.UserID == "" {
 			continue
 		}
-		st.SawPlayer(p.UserID, p.PlayerID, p.Name, Platform(p.UserID), p.Level, now, int64(3*Every/time.Second))
+		st.SawPlayer(p.UserID, p.PlayerID, p.Name, Platform(p.UserID), p.Level, now, int64(3*Every/time.Second), w)
 	}
 }
 
 // Run samples until ctx ends.
-func Run(ctx context.Context, game *palworld.Client, st *store.Store) {
+func Run(ctx context.Context, game *palworld.Client, st *store.Store, world func() string) {
 	log.Printf("monitor: sampling the server every %s", Every)
 	t := time.NewTicker(Every)
 	defer t.Stop()
 	for {
 		c, cancel := context.WithTimeout(ctx, 20*time.Second)
-		SampleOnce(c, game, st)
+		SampleOnce(c, game, st, world)
 		cancel()
 		select {
 		case <-ctx.Done():

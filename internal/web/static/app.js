@@ -23,9 +23,15 @@ function duration(s) {
 }
 const when = (ts) => ts ? new Date(ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "–";
 
-async function api(path, body) {
+// One Warden can serve several game servers: the first at the root, the others under /s/<name>/.
+// BASE is this panel's own folder, so every request goes to the server this page belongs to.
+const BASE = (location.pathname.match(/^\/s\/[a-z0-9-]+\//) || ["/"])[0];
+const at = (path) => BASE + path.replace(/^\//, "");
+
+async function api(path, body, method) {
   const opt = body ? { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF": csrf }, body: JSON.stringify(body) } : {};
-  const r = await fetch(path, { cache: "no-store", ...opt });
+  if (method) Object.assign(opt, { method, headers: { ...opt.headers, "X-CSRF": csrf } });
+  const r = await fetch(at(path), { cache: "no-store", ...opt });
   let data = null;
   try { data = await r.json(); } catch (e) {}
   if (r.status === 401 && path !== "/api/login" && path !== "/api/setup") { showGate(false); throw new Error("signed out"); }
@@ -267,7 +273,8 @@ function renderRoster() {
     const nb = el("button", p.note ? "Edit note" : "Note", "small");
     nb.onclick = async () => { const t = await ask({ title: `Note about ${p.name}`, text: "Only admins see it.", label: "Note", value: p.note || "", ok: "Save" }); if (t == null) return; try { await api("/api/players/note", { userId: p.userId, note: t }); loadRoster(); } catch (e) { toast(e.message); } };
     acts.append(nb);
-    tr.append(name, el("td", p.platform), el("td", String(p.level), "num"), el("td", when(p.firstSeen)), el("td", when(p.lastSeen)), el("td", duration(p.seconds), "num"), acts);
+    const played = el("td", duration(p.seconds), "num"); if (p.allSeconds && p.allSeconds > p.seconds) played.title = `In this world. All worlds: ${duration(p.allSeconds)}, first seen ${when(p.allFirstSeen)}.`;
+    tr.append(name, el("td", p.platform), el("td", String(p.level), "num"), el("td", when(p.firstSeen)), el("td", when(p.lastSeen)), played, acts);
     rows.append(tr);
   }
 }
@@ -461,6 +468,19 @@ $("b-routine").addEventListener("click", async () => {
 async function loadBackups() {
   try {
     const resp = await api("/api/backups"), places = resp.places || [], box = $("bk-places"); box.replaceChildren();
+    if (resp.sizeWarning) {
+      const w = resp.sizeWarning, c = el("section", null, "card problem");
+      const mb = (n) => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+      c.append(el("h2", "A backup is much smaller than usual"),
+        el("p", `${w.name} (${when2(w.at)}) is ${mb(w.size)}; the backups before it were about ${mb(w.usual)}. That is expected after a fresh world or a wipe. If nothing like that happened, the world may have been lost or replaced: check it before restoring anything.`),
+        el("p", w.kept ? `Warden is keeping ${w.kept}, the last normal-sized backup, from being pruned (marked "kept" below).` : "Warden couldn't find a normal-sized backup to keep.", "note"));
+      if (me.role !== "moderator") {
+        const b = el("button", "It was expected: dismiss", "btn"); b.type = "button";
+        b.onclick = async () => { try { await api("/api/backups/size-warning/dismiss", {}); toast("Dismissed. From now on, backups made after today set the usual size."); loadBackups(); } catch (e) { toast(e.message); } };
+        c.append(b);
+      }
+      box.append(c);
+    }
     if ((resp.remotes || []).length) {
       const c = el("section", null, "card"); c.append(el("h2", "Other machines and cloud storage"), el("p", "Each new backup is sent here, read back and checked; old ones are removed by the same rules as here.", "note"));
       const ul = el("ul", null, "checks");
@@ -480,13 +500,13 @@ async function loadBackups() {
       if (!p.archives.length) { const tr = el("tr"); const td = el("td", "None yet.", "empty"); td.colSpan = 6; tr.append(td); tb.append(tr); }
       for (const a of p.archives) {
         const tr = el("tr"), acts = el("td", null, "acts");
-        if (me.role === "owner") { const d = el("a", "Download", "small"); d.href = `/api/backups/download?place=${i}&name=${encodeURIComponent(a.name)}`; d.setAttribute("download", a.name); acts.append(d); }
+        if (me.role === "owner") { const d = el("a", "Download", "small"); d.href = at(`/api/backups/download?place=${i}&name=${encodeURIComponent(a.name)}`); d.setAttribute("download", a.name); acts.append(d); }
         if (me.role === "owner" && a.kind === "data") { const b = el("button", "Restore…", "small warn"); b.onclick = () => restore(i, a.name); acts.append(b); }
         if (a.pinned) {
           const tag = el("span", "kept", "tag"); tag.title = a.pinned; acts.prepend(tag);
           if (me.role === "owner") { const u = el("button", "Stop keeping", "small"); u.onclick = async () => { try { await api("/api/backups/unpin", { place: i, name: a.name }); toast("Retention handles it again."); loadBackups(); } catch (e) { toast(e.message); } }; acts.append(u); }
         }
-        tr.append(el("td", a.name, "mono"), el("td", a.kind === "server" ? "Whole server" : "World, settings, mods"), el("td", when2(a.when)), el("td", size(a.size), "num"), el("td", a.sha256 ? "✓ checksum" : "–"), acts); tb.append(tr);
+        tr.append(el("td", a.name, "mono"), el("td", a.kind === "server" ? "Whole server" : a.kind === "state" ? "Warden's own data" : "World, settings, mods"), el("td", when2(a.when)), el("td", size(a.size), "num"), el("td", a.sha256 ? "✓ checksum" : "–"), acts); tb.append(tr);
       }
       t.append(tb); const w = el("div", null, "tablewrap"); w.tabIndex = 0; w.setAttribute("role", "region"); w.setAttribute("aria-label", "Table (scrolls sideways on small screens)"); w.append(t); c.append(w); box.append(c);
     });
@@ -611,7 +631,7 @@ async function loadPlayer(id, uid = "") {
   if (!find()) { try { roster = await api("/api/roster"); } catch (e) {} } // opened straight from a link
   detailFor = find() || { userId: id, name: id || uid, playerUid: uid };
   if (!detailFor.playerUid && uid) detailFor.playerUid = uid;
-  if (me.role !== "moderator") loadDanger();
+  if (me.role !== "moderator") { loadDanger(); loadMove(); }
   // Gifts, technology and PalDefender's details all work by account ID.
   for (const sel of ["#view-player .herorow .actions", "#pd-online", "#pd-grant", "#pd-techs"]) { const n = document.querySelector(sel); if (n) n.hidden = !id || me.role === "moderator"; }
   if (!id) { $("pd-name").textContent = detailFor.name; $("pd-sub").textContent = "Warden hasn't seen this player online, so it has no account ID for them: PalDefender's details and gifts need one."; $("pd-detail").replaceChildren(); $("pd-progress").replaceChildren(); return; }
@@ -840,6 +860,83 @@ $("dz-form").addEventListener("submit", async (e) => {
   } catch (err) { toast(err.message); }
 });
 
+// ---- the player page's "Move character": an admin moves a character to another login
+let mvPreview = null, mvPoll = null;
+const mvUID = (s) => { s = (s || "").trim().replace(/-/g, "").toUpperCase(); return /^[0-9A-F]{32}$/.test(s) ? s : ""; };
+async function loadMove() {
+  const box = $("pd-move"); box.hidden = true; clearInterval(mvPoll); mvPreview = null;
+  $("mv-preview").replaceChildren(); $("mv-result").replaceChildren(); $("mv-go-box").hidden = true; $("mv-to").value = "";
+  const uid = detailFor && detailFor.playerUid;
+  if (!uid) return;
+  let data;
+  try { data = await api(`/api/players/move?from=${encodeURIComponent(uid)}`); } catch (e) { return; } // no server control here
+  const list = $("mv-list"); list.replaceChildren();
+  for (const p of roster) { if (p.playerUid && p.playerUid !== uid) { const o = el("option"); o.value = p.playerUid; o.label = p.name || p.playerUid; list.append(o); } }
+  box.hidden = false; mvHistory(data.moves || []);
+}
+function mvHistory(list) {
+  const ul = $("mv-history"); ul.replaceChildren();
+  if (!list.length) { ul.append(el("li", "None.", "info")); return; }
+  for (const r of list) {
+    const li = el("li", null, r.state === "failed" ? "bad" : r.state === "running" || r.state === "undoing" ? "info" : "ok");
+    const state = { done: "done", failed: "failed", running: "in progress", undoing: "being undone", undone: `undone${r.undoneBy ? " by " + r.undoneBy : ""}` }[r.state] || r.state;
+    li.append(el("b", `${r.fromName || r.fromUid} to ${r.toUid}${r.swap ? " (traded places)" : ""}: ${state}`), el("span", `${new Date(r.at).toLocaleString()} by ${r.by}${r.backup ? `; backup ${r.backup}` : ""}${r.error ? `; ${r.error}` : ""}`));
+    if (r.state === "done") { const u = el("button", "Undo…", "small"); u.type = "button"; u.style.marginLeft = "8px"; u.onclick = () => mvUndo(r); li.append(u); }
+    ul.append(li);
+  }
+}
+function mvShow(r) {
+  const box = $("mv-result"); box.replaceChildren();
+  const c = el("div", null, r.state === "failed" ? "problem" : "card");
+  const head = { running: "Working…", undoing: "Undoing…", done: "Moved.", undone: "Undone: the files are back.", failed: `The move didn't go through: ${r.error || "see the steps"}. Nothing that failed was left half-done.` }[r.state] || r.state;
+  c.append(el("p", head, "strong"));
+  const ul = el("ul", null, "checks");
+  for (const s of r.steps || []) { const li = el("li", null, s.ok ? "ok" : "bad"); li.append(el("b", s.name), el("span", s.detail || "")); ul.append(li); }
+  c.append(ul);
+  if (r.state === "done" && r.files && r.files.length) { const u = el("button", "Undo…", "btn"); u.type = "button"; u.onclick = () => mvUndo(r); c.append(u); }
+  box.append(c);
+}
+function mvFollow(id) {
+  clearInterval(mvPoll);
+  mvPoll = setInterval(async () => {
+    try {
+      const r = await api(`/api/players/move/action?id=${encodeURIComponent(id)}`);
+      mvShow(r);
+      if (r.state !== "running" && r.state !== "undoing") { clearInterval(mvPoll); const keep = $("mv-result").firstChild; await loadMove(); if (keep) $("mv-result").append(keep); loadRoster(); }
+    } catch (e) { clearInterval(mvPoll); toast(e.message); }
+  }, 1500);
+}
+async function mvUndo(r) {
+  const text = "Puts the files back exactly as they were before the move: everything that happened in the world since then (everyone's progress) is lost. The server stops, Warden backs up what's there now, puts the files back and starts the server.";
+  if (await ask({ title: `Undo the move of ${r.fromName || "this character"}?`, text, ok: "Stop, back up and undo" }) !== true) return;
+  try { const u = await api("/api/players/move/undo", { id: r.id }); mvShow(u); mvFollow(u.id); } catch (e) { toast(e.message); }
+}
+$("mv-check").addEventListener("click", async () => {
+  if (!detailFor) return;
+  const to = mvUID($("mv-to").value), pv = $("mv-preview"); pv.replaceChildren(); $("mv-go-box").hidden = true; mvPreview = null;
+  if (!to) { toast("A player ID is 32 hex digits (pick one from the list or paste it)."); $("mv-to").focus(); return; }
+  try {
+    const d = await api(`/api/players/move?from=${encodeURIComponent(detailFor.playerUid)}&to=${encodeURIComponent(to)}`);
+    if (!d.preview) { pv.append(el("p", d.error || "That can't be done.", "problem")); return; }
+    const p = d.preview; mvPreview = { ...p, toUid: to };
+    const c = el("div", null, "card");
+    c.append(el("p", `${p.from.name || "This character"} (${p.from.uid}) moves to ${p.to.uid}${p.swap ? `, where ${p.to.name || "another character"} is now: the two trade places` : p.to.hasCharacter ? "" : ", which has no character yet"}.`, "strong"));
+    for (const n of p.notes || []) c.append(el("p", n, "note"));
+    pv.append(c);
+    $("mv-confirm-label").textContent = p.from.name ? `Type the character's name, ${p.from.name}, to confirm` : `Type the old player ID, ${p.confirm}, to confirm`;
+    $("mv-confirm").value = ""; $("mv-go-box").hidden = false;
+  } catch (e) { toast(e.message); }
+});
+$("mv-form").addEventListener("submit", async (e) => {
+  e.preventDefault(); if (!mvPreview || !detailFor) return;
+  const typed = $("mv-confirm").value.trim();
+  if (typed.toLowerCase() !== mvPreview.confirm.toLowerCase()) { toast(`Type ${mvPreview.confirm} exactly to confirm; nothing was done.`); $("mv-confirm").focus(); return; }
+  try {
+    const r = await api("/api/players/move", { fromUid: detailFor.playerUid, toUid: mvPreview.toUid, confirm: typed, reason: $("mv-reason").value.trim() });
+    $("mv-confirm").value = ""; mvShow(r); mvFollow(r.id);
+  } catch (err) { toast(err.message); }
+});
+
 // ---- the game's settings
 let game = null;
 async function loadGame() {
@@ -994,7 +1091,7 @@ $("md-upload").addEventListener("submit", async (e) => {
   const fd = new FormData(); fd.append("file", f);
   toast("Uploading…");
   try {
-    const r = await fetch("/api/mods/install", { method: "POST", headers: { "X-CSRF": csrf }, body: fd });
+    const r = await fetch(at("/api/mods/install"), { method: "POST", headers: { "X-CSRF": csrf }, body: fd });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || `Warden answered ${r.status}`);
     toast(d.applied ? `Installed ${d.id}.` : `${d.id} is ready: it goes in at the next nightly stop, or now with "Apply now".`);
@@ -1111,7 +1208,7 @@ async function loadFiles() {
       if (e.dir) { name = el("button", e.name + "/", "small"); name.type = "button"; name.onclick = () => go(p); }
       else name = el("span", e.name);
       if (!e.dir && e.editable) { const b = el("button", "Edit", "small"); b.type = "button"; b.onclick = () => openFile(p); acts.append(b); }
-      if (!e.dir) { const a = el("a", "Download", "small"); a.href = `/api/files/download?${fq(p)}`; a.setAttribute("download", e.name); acts.append(a); }
+      if (!e.dir) { const a = el("a", "Download", "small"); a.href = at(`/api/files/download?${fq(p)}`); a.setAttribute("download", e.name); acts.append(a); }
       const del = el("button", "Delete", "small danger"); del.type = "button"; del.setAttribute("aria-label", `Delete ${e.name}`);
       del.onclick = async () => {
         if (await ask({ title: `Delete ${e.name}?`, text: "It's moved to Warden's bin (in Warden's data folder), so it can be put back by hand.", ok: "Delete" }) == null) return;
@@ -1157,7 +1254,7 @@ $("f-file").addEventListener("change", async () => {
   for (const f of $("f-file").files) {
     const p = fs.path ? `${fs.path}/${f.name}` : f.name;
     try {
-      const r = await fetch(`/api/files/upload?${fq(p)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-CSRF": csrf }, body: f });
+      const r = await fetch(at(`/api/files/upload?${fq(p)}`), { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-CSRF": csrf }, body: f });
       if (!r.ok) { let m = `Warden answered ${r.status}`; try { m = (await r.json()).error || m; } catch (e) {} throw new Error(m); }
       toast(`Uploaded ${f.name}.`);
     } catch (e) { toast(`${f.name}: ${e.message}`); }
@@ -1266,22 +1363,70 @@ $("upd-check").addEventListener("click", async () => {
   } catch (e) { $("upd-state").textContent = e.message; } finally { b.disabled = false; }
 });
 
-// Several servers on one machine: each has its own Warden; this lists the others.
+// Several servers on one machine. The ones this Warden runs come from /api/servers (each has its
+// own address under this one); servers that still have a separate Warden come from /api/instances.
+let servers = [];
 async function loadInstances() {
-  try {
-    const list = await api("/api/instances"), sel = $("switcher");
-    if (list.length < 2) { sel.hidden = true; return; }
-    sel.replaceChildren();
-    for (const x of list) {
-      const o = el("option", (x.serverName || x.name || "Main server") + (x.name ? ` (${x.name})` : ""));
-      o.value = x.self ? "" : (x.url || ""); o.selected = !!x.self; o.disabled = !x.self && !x.url;
-      if (!x.self && !x.url) o.textContent += ": not shared remotely";
-      sel.append(o);
-    }
-    sel.hidden = false; $("servername").hidden = true;
-    sel.onchange = () => { if (sel.value) location.href = sel.value; };
-  } catch (e) {}
+  const sel = $("switcher");
+  let old = [];
+  try { servers = await api("/api/servers"); } catch (e) { servers = []; }
+  try { old = (await api("/api/instances")).filter((x) => !x.self); } catch (e) {}
+  drawServers();
+  if (servers.length + old.length < 2) { sel.hidden = true; $("servername").hidden = false; return; }
+  sel.replaceChildren();
+  for (const x of servers) {
+    const state = x.error ? "not running" : x.online ? `online, ${x.players} player${x.players === 1 ? "" : "s"}` : "offline";
+    const o = el("option", `${x.serverName || x.name || "Main server"}${x.name ? ` (${x.name})` : ""}: ${state}`);
+    o.value = x.self ? "" : x.path; o.selected = !!x.self;
+    sel.append(o);
+  }
+  for (const x of old) {
+    const o = el("option", (x.serverName || x.name || "Main server") + (x.name ? ` (${x.name})` : "") + (x.url ? "" : ": not shared remotely"));
+    o.value = x.url || ""; o.disabled = !x.url;
+    sel.append(o);
+  }
+  sel.hidden = false; $("servername").hidden = true;
+  sel.onchange = () => { if (sel.value) location.href = sel.value; };
 }
+setInterval(() => { if (me && !document.hidden) loadInstances(); }, 60000);
+
+// The list of servers under Warden settings, with "Remove from Warden" for the added ones.
+function drawServers() {
+  const ul = $("srv-list"); ul.replaceChildren();
+  for (const x of servers) {
+    const li = el("li"), text = el("span");
+    text.append(el("b", x.serverName || x.name || "Main server"), document.createTextNode(x.name ? ` (${x.name})` : " (the first server)"));
+    if (x.serverDir) text.append(document.createTextNode(" in "), el("span", x.serverDir, "mono"));
+    text.append(document.createTextNode(x.error ? `. Not running in Warden: ${x.error.replace(/^not running: /, "")}.` : x.online ? `. Online, ${x.players} player${x.players === 1 ? "" : "s"}.` : ". Offline."));
+    li.append(text);
+    if (x.name) {
+      const rm = el("button", "Remove from Warden", "small danger"); rm.type = "button";
+      rm.onclick = async () => {
+        const ok = await ask({ title: `Remove ${x.name} from Warden?`, text: "Warden stops looking after this server: no more backups, nightly routine or crash restarts for it. Nothing is deleted: the game server, its world and Warden's data folder for it (settings, history, backups list) all stay where they are, and adding it again under the same name brings them back. Warden restarts, which takes a few seconds.", ok: "Remove from Warden" });
+        if (ok == null) return;
+        try {
+          const r = await api(`/api/servers/${encodeURIComponent(x.name)}`, null, "DELETE");
+          toast(r.message || "Removed from Warden. Its data folder is kept.");
+          setTimeout(() => { if (x.self) location.href = "/"; else location.reload(); }, r.restarting ? 4000 : 500);
+        } catch (e) { toast(e.message); }
+      };
+      li.append(rm);
+    }
+    ul.append(li);
+  }
+}
+$("srv-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const name = $("srv-name").value.trim().toLowerCase(), msg = $("srv-msg");
+  msg.textContent = "";
+  try {
+    const r = await api("/api/servers", { name, serverDir: $("srv-dir").value.trim() });
+    $("srv-name").value = ""; $("srv-dir").value = "";
+    if (r.error) msg.textContent = r.error;
+    else toast(`Added. Its panel is at ${r.path}; pick it from the list at the top of the page.`);
+    loadInstances();
+  } catch (e) { msg.textContent = e.message; }
+});
 
 // Backup places on other machines and in cloud storage (edited in the settings object, saved with Save).
 function drawPlaces() {
@@ -1343,7 +1488,7 @@ $("world-import").addEventListener("change", async (e) => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   const fd = new FormData(); fd.append("file", f); toast("Uploading the world…");
   try {
-    const r = await fetch("/api/worlds/import", { method: "POST", body: fd, headers: { "X-CSRF": csrf } });
+    const r = await fetch(at("/api/worlds/import"), { method: "POST", body: fd, headers: { "X-CSRF": csrf } });
     const d = await r.json(); if (!r.ok) throw new Error(d.error || "the upload failed");
     loadWorlds();
     const sw = await ask({ title: "World added", text: (d.notes || []).map((n) => "• " + n).join("\n") + "\n\nSwitch the server to it now? (The current world is backed up first and kept.)", ok: "Switch to it" });

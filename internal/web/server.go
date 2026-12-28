@@ -63,15 +63,24 @@ type Server struct {
 	// News: Pocketpair's announcements (only when "update soon" is on); nil = none.
 	News *news.Feed
 	// Instances: the other Wardens on this machine (one per game server); nil = don't list.
-	Instances  *InstancesInfo
+	Instances *InstancesInfo
+	// Base is the path this panel is served under when one Warden runs several servers
+	// ("/s/<name>", see Hub); "" = at the root.
+	Base       string
+	hub        *Hub // set by the Hub that serves this panel; nil = none
+	hubName    string
 	Desktop    DesktopTickets // the Windows desktop app's one-time sign-in; nil = off (desktop.go)
 	mu         sync.Mutex
 	local      *auth.Session // the local port's session: the owner, at the server
 	botOnce    sync.Once
 	botHandler http.Handler
 	Bot        interface{ State() string } // the Discord bot, when it runs
-	last       *Status
-	lastAt     time.Time
+	// GameChat sends a line into this server's game chat, and ChatChannel is the Discord channel
+	// whose /chat does that. The one Discord bot uses them for every server Warden runs.
+	GameChat    func(ctx context.Context, text string) error
+	ChatChannel string
+	last        *Status
+	lastAt      time.Time
 }
 
 // PlayerView is what the panel shows about a player. No IP addresses: the panel never needs them.
@@ -295,6 +304,16 @@ func (s *Server) withGamePlayers(ro []store.SeenPlayer) []store.SeenPlayer {
 	gs, err := s.Store.GamePlayers(world)
 	if err != nil || len(gs) == 0 {
 		return ro
+	}
+	// First joined, last seen and time played are shown for the RUNNING world; the all-time
+	// figures ride along. Someone with no history in this world keeps the all-time ones (they
+	// are then tagged as having no character here).
+	ws := s.Store.WorldStats(world)
+	for i, p := range ro {
+		if w, ok := ws[p.UserID]; ok {
+			ro[i].AllFirstSeen, ro[i].AllSeconds = p.FirstSeen, p.Seconds
+			ro[i].FirstSeen, ro[i].LastSeen, ro[i].Seconds = w.FirstSeen, w.LastSeen, w.Seconds
+		}
 	}
 	byUID := map[string]int{}
 	for i, p := range ro {
@@ -699,6 +718,7 @@ func (s *Server) Handler() http.Handler {
 	s.fileRoutes(mux)
 	s.giveInfoRoutes(mux)
 	s.dangerRoutes(mux)
+	s.moveRoutes(mux)
 	return secure(mux)
 }
 
@@ -804,15 +824,24 @@ func listen(addr string) (net.Listener, error) {
 // Listen serves the panel on two loopback ports: local (this machine, no sign-in, full owner
 // control) and admin (what tailscale serve publishes; every request needs a signed-in account).
 func (s *Server) Listen(localAddr, adminAddr, publicAddr string) error {
-	h := s.Handler()
+	var pub http.Handler
+	if s.Public != nil {
+		pub = s.PublicHandler()
+	}
+	return serve(s.Handler(), pub, localAddr, adminAddr, publicAddr)
+}
+
+// serve runs the panel h on the local and admin ports and, when there is one, the status page
+// pub on the public port.
+func serve(h, pub http.Handler, localAddr, adminAddr, publicAddr string) error {
 	errs := make(chan error, 3)
-	if publicAddr != "" && s.Public != nil {
+	if publicAddr != "" && pub != nil {
 		pln, err := listen(publicAddr)
 		if err != nil {
 			return err
 		}
 		go func() {
-			errs <- (&http.Server{Handler: s.PublicHandler(), ReadHeaderTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second}).Serve(pln)
+			errs <- (&http.Server{Handler: pub, ReadHeaderTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second}).Serve(pln)
 		}()
 	}
 	lln, err := listen(localAddr)

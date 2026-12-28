@@ -44,6 +44,13 @@ var schema = []string{
 	`ALTER TABLE players ADD COLUMN player_uid TEXT`,
 	`CREATE TABLE IF NOT EXISTS game_players (player_uid TEXT PRIMARY KEY, world TEXT NOT NULL, name TEXT, guild TEXT, first_joined INTEGER, checked INTEGER)`,
 	`ALTER TABLE players ADD COLUMN last_x INTEGER`,
+	// A player's history in ONE world (the players table holds the all-time figures). A new world starts at zero.
+	`CREATE TABLE IF NOT EXISTS player_worlds (user_id TEXT NOT NULL, world TEXT NOT NULL, first_seen INTEGER NOT NULL,
+		last_seen INTEGER NOT NULL, seconds INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(user_id, world))`,
+	`CREATE TABLE IF NOT EXISTS world_backfill (world TEXT PRIMARY KEY, ts INTEGER)`,
+	// First-join times used to carry over from an earlier world (same player ID, new character). Until the first
+	// per-world backfill has run, forget them: the next look at the save files sets this world's own.
+	`UPDATE game_players SET first_joined=0 WHERE NOT EXISTS (SELECT 1 FROM world_backfill)`,
 	`ALTER TABLE players ADD COLUMN last_y INTEGER`,
 	`CREATE INDEX IF NOT EXISTS audit_ts ON audit(ts)`,
 }
@@ -151,22 +158,39 @@ type SeenPlayer struct {
 	FirstSeen int64  `json:"firstSeen"`
 	LastSeen  int64  `json:"lastSeen"`
 	Seconds   int64  `json:"seconds"`
-	Banned    bool   `json:"banned"`
-	Note      string `json:"note"`
-	PlayerUID string `json:"playerUid,omitempty"`
-	Guild     string `json:"guild,omitempty"`
-	InWorld   bool   `json:"inWorld,omitempty"` // the game has a save for them in the running world
-	Unseen    bool   `json:"unseen,omitempty"`  // known only from the game: Warden never saw them online
+	// AllFirstSeen/AllSeconds: the all-time figures, set when FirstSeen/LastSeen/Seconds were
+	// replaced by the running world's own.
+	AllFirstSeen int64  `json:"allFirstSeen,omitempty"`
+	AllSeconds   int64  `json:"allSeconds,omitempty"`
+	Banned       bool   `json:"banned"`
+	Note         string `json:"note"`
+	PlayerUID    string `json:"playerUid,omitempty"`
+	Guild        string `json:"guild,omitempty"`
+	InWorld      bool   `json:"inWorld,omitempty"` // the game has a save for them in the running world
+	Unseen       bool   `json:"unseen,omitempty"`  // known only from the game: Warden never saw them online
 	// NoCharacter: Warden linked them to a character, and the running world no longer has it
 	// (wiped, or the world changed). Joining again makes them a new one.
 	NoCharacter bool `json:"noCharacter,omitempty"`
 }
 
 // SawPlayer records that a player was online at ts, adding elapsed seconds since the last sighting
-// when it is recent enough to count as the same session.
-func (s *Store) SawPlayer(userID, playerUID, name, platform string, level int, ts int64, gap int64) {
+// when it is recent enough to count as the same session. world is the running world's name
+// ("" when unknown): the same sighting is also counted in that world's own history.
+func (s *Store) SawPlayer(userID, playerUID, name, platform string, level int, ts int64, gap int64, world string) {
 	if uid := NormUID(playerUID); uid != "" {
 		defer s.DB.Exec(`UPDATE players SET player_uid=? WHERE user_id=?`, uid, userID)
+	}
+	if world != "" {
+		var wl int64
+		if err := s.DB.QueryRow(`SELECT last_seen FROM player_worlds WHERE user_id=? AND world=?`, userID, world).Scan(&wl); err == sql.ErrNoRows {
+			s.DB.Exec(`INSERT INTO player_worlds(user_id,world,first_seen,last_seen,seconds) VALUES(?,?,?,?,0)`, userID, world, ts, ts)
+		} else if err == nil {
+			add := int64(0)
+			if d := ts - wl; d > 0 && d <= gap {
+				add = d
+			}
+			s.DB.Exec(`UPDATE player_worlds SET last_seen=?,seconds=seconds+? WHERE user_id=? AND world=?`, ts, add, userID, world)
+		}
 	}
 	var last int64
 	err := s.DB.QueryRow(`SELECT last_seen FROM players WHERE user_id=?`, userID).Scan(&last)
@@ -181,6 +205,77 @@ func (s *Store) SawPlayer(userID, playerUID, name, platform string, level int, t
 	}
 	s.DB.Exec(`UPDATE players SET name=?,platform=?,level=?,last_seen=?,seconds=seconds+? WHERE user_id=?`,
 		name, platform, level, ts, add, userID)
+}
+
+// WorldStat is one player's history in one world.
+type WorldStat struct{ FirstSeen, LastSeen, Seconds int64 }
+
+// WorldStats returns every player's history in a world, by user ID.
+func (s *Store) WorldStats(world string) map[string]WorldStat {
+	out := map[string]WorldStat{}
+	rows, err := s.DB.Query(`SELECT user_id,first_seen,last_seen,seconds FROM player_worlds WHERE world=?`, world)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var w WorldStat
+		rows.Scan(&id, &w.FirstSeen, &w.LastSeen, &w.Seconds)
+		out[id] = w
+	}
+	return out
+}
+
+// BackfillWorld gives a world its history from before Warden kept one per world. It runs once
+// per world, after the game's own player list for it is known, and only for players who have a
+// character there. Someone first seen after the world began played all their time in it; someone
+// known from an earlier world can't have played longer than since the game made their save.
+func (s *Store) BackfillWorld(world string) {
+	if world == "" {
+		return
+	}
+	var n int
+	if s.DB.QueryRow(`SELECT COUNT(*) FROM world_backfill WHERE world=?`, world).Scan(&n); n > 0 {
+		return
+	}
+	var start int64
+	s.DB.QueryRow(`SELECT COALESCE(MIN(first_joined),0) FROM game_players WHERE world=? AND first_joined>0`, world).Scan(&start)
+	if start == 0 {
+		return // the game's list isn't in yet: try again at the next sync
+	}
+	rows, err := s.DB.Query(`SELECT p.user_id,p.first_seen,p.last_seen,p.seconds,COALESCE(g.first_joined,0) FROM players p
+		JOIN game_players g ON g.player_uid=p.player_uid AND g.world=?`, world)
+	if err != nil {
+		return
+	}
+	type row struct {
+		id                        string
+		first, last, secs, joined int64
+	}
+	var rs []row
+	for rows.Next() {
+		var r row
+		rows.Scan(&r.id, &r.first, &r.last, &r.secs, &r.joined)
+		rs = append(rs, r)
+	}
+	rows.Close()
+	for _, r := range rs {
+		first, secs := r.first, r.secs
+		if r.first < start { // known from an earlier world
+			first = r.joined
+			if first == 0 {
+				first = start
+			}
+			if span := r.last - first; span < 0 {
+				continue // not seen since this world began
+			} else if secs > span {
+				secs = span
+			}
+		}
+		s.DB.Exec(`INSERT OR IGNORE INTO player_worlds(user_id,world,first_seen,last_seen,seconds) VALUES(?,?,?,?,?)`, r.id, world, first, r.last, secs)
+	}
+	s.DB.Exec(`INSERT OR IGNORE INTO world_backfill(world,ts) VALUES(?,?)`, world, time.Now().Unix())
 }
 
 // NormUID writes a game player ID one way: 32 upper-case hex digits (the game, its REST API,
@@ -207,8 +302,9 @@ type GamePlayer struct {
 	FirstJoined int64  `json:"firstJoined"` // when the game created their save (0 = unknown)
 }
 
-// SyncGamePlayers replaces the world's list with what the game says now. A first-join time
-// only ever moves earlier (a restore re-creates files with new dates).
+// SyncGamePlayers replaces the world's list with what the game says now. Within one world a
+// first-join time only ever moves earlier (a restore re-creates files with new dates); a player
+// who turns up in a different world starts with that world's own date.
 func (s *Store) SyncGamePlayers(world string, ps []GamePlayer) {
 	now := time.Now().UnixNano() // marks this sync; rows it didn't touch are gone from the world
 	for _, p := range ps {
@@ -216,7 +312,7 @@ func (s *Store) SyncGamePlayers(world string, ps []GamePlayer) {
 			ON CONFLICT(player_uid) DO UPDATE SET world=excluded.world,
 			  name=CASE WHEN excluded.name<>'' THEN excluded.name ELSE game_players.name END,
 			  guild=CASE WHEN excluded.name<>'' THEN excluded.guild ELSE game_players.guild END,
-			  first_joined=CASE WHEN game_players.first_joined>0 AND (excluded.first_joined=0 OR game_players.first_joined<excluded.first_joined) THEN game_players.first_joined ELSE excluded.first_joined END,
+			  first_joined=CASE WHEN game_players.world=excluded.world AND game_players.first_joined>0 AND (excluded.first_joined=0 OR game_players.first_joined<excluded.first_joined) THEN game_players.first_joined ELSE excluded.first_joined END,
 			  checked=excluded.checked`, p.UID, world, p.Name, p.Guild, p.FirstJoined, now)
 	}
 	s.DB.Exec(`DELETE FROM game_players WHERE world=? AND checked<>?`, world, now)
@@ -335,6 +431,7 @@ func (s *Store) ForgetPlayer(userID string) error {
 	if banned {
 		return errors.New("they're banned: unban them first, or keep the record so the ban stays visible")
 	}
+	s.DB.Exec(`DELETE FROM player_worlds WHERE user_id=?`, userID)
 	_, err := s.DB.Exec(`DELETE FROM players WHERE user_id=?`, userID)
 	return err
 }

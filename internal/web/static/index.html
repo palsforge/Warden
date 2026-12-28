@@ -160,6 +160,26 @@
         <h3>Earlier actions on this player</h3>
         <ul class="checks" id="dz-history"></ul>
       </section>
+      <section class="card form full admin-only" id="pd-move" hidden aria-labelledby="mv-title">
+        <h2 id="mv-title">Move this character to another login</h2>
+        <p class="note">For a player who has changed platform (Steam to PlayStation, or back) or whose account ID changed: their character, Pals, boxes, bases and guild go to the new login. Check that the player really owns both accounts before you do it. It is done by an admin from here; players can't ask Warden for it.</p>
+        <form id="mv-form">
+          <label for="mv-to">The new login: pick a player, or paste a player ID (32 hex digits)</label>
+          <input id="mv-to" list="mv-list" autocomplete="off" spellcheck="false" placeholder="Player ID, e.g. 0F1E2D3C000000000000000000000000">
+          <datalist id="mv-list"></datalist>
+          <div class="row start"><button class="btn" type="button" id="mv-check">Check</button></div>
+          <div id="mv-preview" aria-live="polite"></div>
+          <div id="mv-go-box" hidden>
+            <label for="mv-reason">Reason (goes in Activity)</label><input id="mv-reason" maxlength="200" placeholder="e.g. moved from PlayStation to Steam">
+            <label for="mv-confirm" id="mv-confirm-label">Type the character's name to confirm</label><input id="mv-confirm" autocomplete="off" spellcheck="false">
+            <p class="note">The server stops (players get a 30-second warning), Warden makes a backup and checks it holds the files, swaps the two logins' IDs, checks the result and starts the server again. Undo puts the files back from that backup; anything that happened in the world since the move is lost with it.</p>
+            <div class="row start"><button class="btn danger" type="submit" id="mv-go">Stop, back up and move</button></div>
+          </div>
+        </form>
+        <div id="mv-result" aria-live="polite"></div>
+        <h3>Earlier moves of this character</h3>
+        <ul class="checks" id="mv-history"></ul>
+      </section>
     </section>
 
     <section id="view-players" class="view" hidden>
@@ -381,6 +401,19 @@
         <label for="s-c-stop">Stop file a watchdog script respects (optional)</label><input id="s-c-stop"></div>
         <div class="row"><button class="btn primary" type="submit">Save and restart Warden</button></div>
         <p class="msg" id="set-msg" role="alert"></p>
+      </form>
+      <div class="card form wide">
+        <h2>Game servers</h2>
+        <p class="note">One Warden can look after several Palworld servers on this machine. Each has its own settings, backups, nightly routine, crash restarts and player history. Accounts and sign-in are shared. Switch between them with the list at the top of the page.</p>
+        <ul class="places" id="srv-list"></ul>
+      </div>
+      <form class="card form wide" id="srv-form">
+        <h2>Add a server</h2>
+        <label for="srv-name">Short name (lowercase letters, digits or dashes, e.g. pvp)</label><input id="srv-name" required maxlength="20" autocomplete="off" spellcheck="false">
+        <label for="srv-dir">Server folder on this machine (the one that holds Pal and PalServer)</label><input id="srv-dir" required autocomplete="off" spellcheck="false">
+        <p class="note">Before adding it, start that server once and give it its own ports in its PalWorldSettings.ini: RESTAPIEnabled=True, an AdminPassword, and a RESTAPIPort and game port no other server here uses. It starts with Warden's default settings: the nightly routine is off, and Warden runs the server and restarts it after a crash. Change that on the new server's own Warden settings page.</p>
+        <div class="row"><button class="btn primary" type="submit">Add server</button></div>
+        <p class="msg" id="srv-msg" role="alert"></p>
       </form>
     </section>
 

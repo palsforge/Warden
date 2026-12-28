@@ -105,7 +105,20 @@ func (s *Server) controlRoutes(mux *http.ServeMux) {
 			}
 			remotes = append(remotes, r)
 		}
-		writeJSON(w, 200, map[string]any{"places": places, "remotes": remotes})
+		writeJSON(w, 200, map[string]any{"places": places, "remotes": remotes, "sizeWarning": nightly.CurrentSizeWarning(c.Runner.Backups.DataDir)})
+	}))
+	mux.HandleFunc("POST /api/backups/size-warning/dismiss", s.guard(auth.Admin, func(w http.ResponseWriter, r *http.Request, ses *auth.Session) {
+		sw := nightly.CurrentSizeWarning(c.Runner.Backups.DataDir)
+		if sw == nil {
+			fail(w, 409, "there's no warning to dismiss")
+			return
+		}
+		if err := nightly.DismissSizeWarning(c.Runner.Backups.DataDir, time.Now()); err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		s.Store.Audit(ses.User.Name, "dismiss small-backup warning", sw.Name, "the smaller size was expected", true)
+		writeJSON(w, 200, map[string]any{"ok": true})
 	}))
 
 	// Changes. Each is audited; long ones run in the background and land in the run history.

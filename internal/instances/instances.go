@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,15 +20,17 @@ import (
 
 // Entry is one running Warden.
 type Entry struct {
-	Name       string    `json:"name"` // "" for the main one
-	ServerName string    `json:"serverName"`
-	ServerDir  string    `json:"-"`
-	Local      string    `json:"local"`  // 127.0.0.1:port (no sign-in, this machine only)
-	Admin      string    `json:"admin"`  // 127.0.0.1:port (sign-in)
-	Public     string    `json:"public"` // 127.0.0.1:port (status page)
-	Remote     string    `json:"remote,omitempty"`
-	Tag        string    `json:"tag"` // the backup name prefix
-	Updated    time.Time `json:"updated"`
+	Name       string `json:"name"` // "" for the main one
+	ServerName string `json:"serverName"`
+	ServerDir  string `json:"serverDir,omitempty"` // the game server folder it looks after
+	// Also: the folders of the extra servers this Warden runs (one Warden can run several).
+	Also    []string  `json:"also,omitempty"`
+	Local   string    `json:"local"`  // 127.0.0.1:port (no sign-in, this machine only)
+	Admin   string    `json:"admin"`  // 127.0.0.1:port (sign-in)
+	Public  string    `json:"public"` // 127.0.0.1:port (status page)
+	Remote  string    `json:"remote,omitempty"`
+	Tag     string    `json:"tag"` // the backup name prefix
+	Updated time.Time `json:"updated"`
 }
 
 var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,19}$`)
@@ -118,6 +121,44 @@ func List(mainData string) []Entry {
 		return out[i].Name < out[j].Name
 	})
 	return out
+}
+
+// SameDir says two paths are the same folder, the way this machine's file system compares
+// names: letter case doesn't count on Windows.
+func SameDir(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if p, err := filepath.Abs(a); err == nil {
+		a = p
+	}
+	if p, err := filepath.Abs(b); err == nil {
+		b = p
+	}
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}
+
+// Holder finds another running Warden (seen in the last 3 minutes; self is this one's name)
+// that looks after serverDir, so two Wardens never restart and back up the same game server.
+func Holder(mainData, self, serverDir string) (Entry, bool) {
+	for _, e := range List(mainData) {
+		if e.Name == self {
+			continue
+		}
+		if SameDir(e.ServerDir, serverDir) {
+			return e, true
+		}
+		for _, d := range e.Also {
+			if SameDir(d, serverDir) {
+				return e, true
+			}
+		}
+	}
+	return Entry{}, false
 }
 
 // Ports picks the local, admin and status-page ports for a new instance: the main Warden uses

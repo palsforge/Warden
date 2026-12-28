@@ -145,6 +145,32 @@ func (a *Auth) RemoveUser(name string) error {
 	return nil
 }
 
+// SetPassword gives an existing account a new password and ends its sessions in this process.
+// It is for the machine's own command line (warden passwd): an owner who has forgotten theirs.
+func (a *Auth) SetPassword(name, pw string) error {
+	if err := CheckPassword(pw); err != nil {
+		return err
+	}
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	res, err := a.DB.Exec(`UPDATE users SET hash=? WHERE name=?`, hash(pw, salt), name)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errors.New("no such account")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for t, ses := range a.sessions {
+		if ses.User.Name == name {
+			delete(a.sessions, t)
+		}
+	}
+	delete(a.attempts, name)
+	return nil
+}
+
 // AddUser makes an account for a remote admin (the owner does this).
 func (a *Auth) AddUser(name, pw, role string) error {
 	if role != Admin && role != Moderator && role != Owner {

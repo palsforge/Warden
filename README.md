@@ -39,6 +39,9 @@ On Linux and Docker the PalDefender extras stay off and everything in the "On it
   join), or wipe them from the world entirely (their character, Pals, inventory, and their guild
   if they were alone in it). The server is stopped safely and backed up first, the result is
   checked, an optional ban keeps them out, and Undo puts everything back.
+- **Move a character to another login:** for a player who changed platform (Steam to PlayStation, or
+  back). An admin picks the new login and checks a preview; Warden stops the server safely, backs up,
+  moves the character, checks the result and starts the server again. Undo puts it back.
 - **A nightly routine that can't strand your players:** in-game warnings, save, stop, back up,
   update through SteamCMD, start, and a health check. Whatever fails, the server is started again,
   and the run's report says what happened.
@@ -51,6 +54,10 @@ On Linux and Docker the PalDefender extras stay off and everything in the "On it
 - **Backups in S3-compatible storage** (Amazon S3, Backblaze B2, Wasabi, Cloudflare R2) **or on a
   WebDAV server** (Nextcloud, ownCloud, many NAS boxes): each copy is read back and checked, and
   retention there is applied to what's there (a lost local folder never wipes the off-site copies).
+- **Warden's own data is backed up too:** with each nightly backup, a small `-state-` archive of
+  Warden's data folder (accounts, players, audit log, settings, records) goes to the same places.
+  To bring it back on a new machine, stop Warden and unpack it into Warden's data folder. The SFTP
+  private key is left out on purpose: run `warden sftp-setup` again after a restore.
 - **Safe restore:** preview what's in a backup, then restore it. Warden checks the backup first,
   makes a safety backup of the world as it is now, keeps the old folders aside, and rolls back if
   anything goes wrong.
@@ -123,15 +130,40 @@ only, at port 8443. The no-sign-in local panel is never published. `warden remot
 away again. With remote access on, open the panel from your phone's browser the same way (the
 phone must be on your Tailscale network too).
 
+**Forgotten password?** On the server machine, run `warden passwd <name>` and type a new one
+(add `-no-2fa` if the authenticator app is lost too). It's recorded in Activity.
+
 **Already have a watchdog script or service?** In Settings choose "Another program runs it", give
 the command that starts it, and (if your script stops when a file exists) that file. Warden then
 stops the server with warnings and starts it again with your command.
 
-**Several servers on one machine:** install one Warden per server with a name, e.g.
-`warden install -server C:\PalServer2 -name pvp`. Each gets its own data, ports, task and
-Start-menu entry, and a server switcher appears in every panel. They stay fully separate: one
-server's problems never touch another's. Pin each server to its own cores in Settings
-("CPU cores", e.g. `8-11`). `warden remote on -name pvp` shares that one on its own port.
+**Several servers on one machine:** one Warden looks after all of them. Add each extra server in
+Settings ("Add a server": a short name such as `pvp`, and the server's folder). It starts being
+looked after at once. You can also add it with `warden servers add -name pvp -server C:\PalServer2`
+and restart Warden. A server picker appears at the top of the panel, and each extra server's
+panel is under `/s/<name>/` on the same ports.
+
+- Each server keeps its own data, backups, schedule and settings, so one server's problems never
+  touch another's.
+- You sign in once for all of them, with the same accounts.
+- There is one Discord bot: set it up in the first server's settings. Its commands get a `server`
+  choice, and each server can have its own game-chat channel.
+- The game servers need different ports: give each its own game port and `RESTAPIPort` in its
+  `PalWorldSettings.ini`. Warden refuses a server whose REST port another one already uses.
+- Pin each server to its own cores in its Settings ("CPU cores", e.g. `8-11`).
+- `warden servers` lists them. `warden servers remove pvp` takes one off the list and keeps its
+  data folder.
+
+The older way, one Warden per server (`warden install -server C:\PalServer2 -name pvp`), still
+works, but it is no longer the recommended one. To move such a server into the one Warden:
+
+1. Stop its old Warden: `warden uninstall -name pvp`. Warden will not add a server while
+   another Warden is still looking after it (allow up to 3 minutes after stopping it).
+2. If you want to keep its history and settings, copy its data folder from `instances\pvp` to
+   `servers\pvp`. Both are in Warden's data folder (`%ProgramData%\Warden` on Windows,
+   `/var/lib/warden` on Linux). Do this before the next step, so the server starts with its old
+   data.
+3. Add the server under the same name, in Settings or with `warden servers add`.
 
 ## The desktop app (Windows)
 

@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -24,6 +25,7 @@ import (
 	"github.com/palsforge/warden/internal/config"
 	setup "github.com/palsforge/warden/internal/install"
 	"github.com/palsforge/warden/internal/instances"
+	"github.com/palsforge/warden/internal/servers"
 	"github.com/palsforge/warden/internal/store"
 	"golang.org/x/crypto/ssh"
 )
@@ -71,6 +73,10 @@ func subcommand(args []string) bool {
 		err = sftpSetup(args[1:])
 	case "adduser":
 		err = addUserCmd(args[1:])
+	case "passwd":
+		err = passwdCmd(args[1:])
+	case "servers":
+		err = serversCmd(args[1:], os.Stdout)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:
@@ -93,9 +99,14 @@ const usage = `Palsforge Warden: an admin panel for a Palworld dedicated server.
   warden install-server <folder>     download SteamCMD and the Palworld server, with first settings Warden can use
   warden sftp-setup sftp://user@host/folder   make a key for backups on another machine and print what to add
   warden adduser <name> <role>       make a remote admin account (moderator, admin or owner); reads the password from input
+  warden passwd <name> [-no-2fa]     set a new password for an account (reads it from input), for when it's forgotten;
+                                     -no-2fa also turns off its two-step sign-in (a lost authenticator)
   warden remote public on|off        put the read-only status page on the internet (Tailscale Funnel)
   warden remote on|off [-data <dir>] let remote admins sign in over your Tailscale network (never the internet);
                                      -data: the folder Warden runs with, if not the default
+  warden servers                     list the game servers this Warden looks after
+  warden servers add -name <name> -server <folder>   add another game server to this Warden
+  warden servers remove <name>       take one off the list (its data folder is kept)
 
 Options: -data <folder> (Warden's own data), -listen 127.0.0.1:<port> (local, no sign-in),
 -admin-listen 127.0.0.1:<port> (remote admins, sign-in), -check.
@@ -494,6 +505,60 @@ func addUserCmd(args []string) error {
 	return nil
 }
 
+// passwdCmd sets a new password for an account from the machine's own command line: the way
+// back in for an owner who has forgotten theirs. Whoever can run it can already read Warden's
+// files, so it asks for nothing more; it is written to the audit log.
+func passwdCmd(args []string) error {
+	var pos []string
+	no2fa := false
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "-no-2fa" || args[i] == "--no-2fa":
+			no2fa = true
+		case strings.HasPrefix(args[i], "-"):
+			i++ // a flag's value
+		default:
+			pos = append(pos, args[i])
+		}
+	}
+	if len(pos) != 1 {
+		return errors.New("use: warden passwd <name> [-no-2fa] [-data <folder>], then type the new password")
+	}
+	dir := flagValue(args, "data")
+	if dir == "" {
+		dir = store.DefaultDir()
+	}
+	st, err := store.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer st.DB.Close()
+	au, err := auth.New(st.DB)
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(os.Stderr, "New password (at least 10 characters): ")
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && line == "" {
+		return errors.New("no password given")
+	}
+	if err := au.SetPassword(pos[0], strings.TrimRight(line, "\r\n")); err != nil {
+		st.Audit("command line", "reset password", pos[0], "refused: "+err.Error(), false)
+		return err
+	}
+	detail := "new password"
+	if no2fa {
+		if err := au.DisableTOTP(pos[0]); err != nil {
+			st.Audit("command line", "reset password", pos[0], "password set; two-step not turned off: "+err.Error(), false)
+			return fmt.Errorf("the password is set, but two-step sign-in couldn't be turned off: %w", err)
+		}
+		detail += ", two-step sign-in turned off"
+	}
+	st.Audit("command line", "reset password", pos[0], detail, true)
+	fmt.Fprintf(os.Stderr, "Done: %s has a %s. If Warden is running, a sign-in already open in a browser lasts until it ends or you sign out.\n", pos[0], detail)
+	return nil
+}
+
 // installServer sets up a Palworld server from nothing and tells Warden where SteamCMD is.
 func installServer(args []string) (string, error) {
 	var dir string
@@ -600,4 +665,83 @@ func sftpSetup(args []string) error {
 	fmt.Printf("2. Check this is really %s's %s host key (on that machine: ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub):\n\n   %s\n\n", u.Hostname(), typ, fp)
 	fmt.Printf("3. In warden.json, under backups, add:\n\n   \"sftp\": [{\"url\": %q, \"keyFile\": %q, \"hostKey\": %q}]\n", args[0], keyFile, fp)
 	return nil
+}
+
+// serversCmd is "warden servers": the list of extra game servers one Warden looks after
+// (package servers), edited with the same checks as the panel's "Add a server". It changes the
+// list only; the running Warden reads it when it starts.
+func serversCmd(args []string, out io.Writer) error {
+	const use = "use: warden servers | warden servers add -name <name> -server <folder> | warden servers remove <name>   (-data <folder>: the folder Warden runs with, if not the default)"
+	data := flagValue(args, "data")
+	if data == "" {
+		data = store.DefaultDir()
+	}
+	var pos []string
+	for i := 0; i < len(args); i++ {
+		if strings.HasPrefix(args[i], "-") {
+			if !strings.Contains(args[i], "=") {
+				i++ // a flag's value
+			}
+			continue
+		}
+		pos = append(pos, args[i])
+	}
+	// The first server's folder is in Warden's settings once it has run; it is what a new
+	// server is compared with (same folder, same REST port).
+	mainDir := ""
+	if cfg, found, err := config.Load(data, ""); err == nil && found {
+		mainDir = cfg.ServerDir
+	}
+	switch {
+	case len(pos) == 0:
+		list, err := servers.Load(data)
+		if err != nil {
+			return err
+		}
+		first := mainDir
+		if first == "" {
+			first = "the folder Warden is started with"
+		}
+		fmt.Fprintf(out, "Game servers in this Warden (data in %s):\n  %-20s  %s\n", data, "(first server)", first)
+		for _, e := range list {
+			fmt.Fprintf(out, "  %-20s  %s\n", e.Name, e.ServerDir)
+		}
+		if len(list) == 0 {
+			fmt.Fprintln(out, "No extra servers. Add one with: warden servers add -name <name> -server <folder>")
+		}
+		return nil
+	case pos[0] == "add" && len(pos) == 1:
+		e := servers.Entry{Name: flagValue(args, "name"), ServerDir: flagValue(args, "server")}
+		if e.Name == "" || e.ServerDir == "" {
+			return errors.New(use)
+		}
+		if err := servers.HeldByOther(store.DefaultDir(), instanceOf(data), e); err != nil {
+			return err
+		}
+		e, err := servers.Add(data, mainDir, e)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Added %s (%s). Warden starts looking after it the next time Warden starts; its panel will be under /s/%s/ and its data in %s.\n", e.Name, e.ServerDir, e.Name, servers.DataDir(data, e.Name))
+		if old := instanceData(e.Name); dirExists(old) && !dirExists(servers.DataDir(data, e.Name)) {
+			fmt.Fprintf(out, "An older, separate Warden kept this name's data in %s. To keep its history, copy what is in that folder to the new one before Warden starts.\n", old)
+		}
+		return nil
+	case pos[0] == "remove" && len(pos) == 2:
+		if err := servers.Remove(data, pos[1]); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Removed %s from the list. Warden stops looking after it the next time Warden starts. Its data folder is kept at %s, and the game server itself is left as it is.\n", pos[1], servers.DataDir(data, pos[1]))
+		return nil
+	}
+	return errors.New(use)
+}
+
+// instanceOf is the instance name of the Warden that runs with this data folder: "" for the
+// main one, the folder's name for one started with -name.
+func instanceOf(data string) string {
+	if instances.SameDir(filepath.Dir(data), filepath.Join(store.DefaultDir(), "instances")) {
+		return filepath.Base(filepath.Clean(data))
+	}
+	return ""
 }
