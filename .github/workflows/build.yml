@@ -33,6 +33,10 @@ jobs:
     needs: test
     if: ${{ !startsWith(github.server_url, 'https://github.com') || github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write       # lets the attestation step prove which workflow made the files
+      attestations: write   # stores the attestation next to the repository
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -44,9 +48,17 @@ jobs:
           mkdir -p dist
           GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$VER" -o dist/warden.exe ./cmd/warden
           GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$VER" -o dist/warden-linux-amd64 ./cmd/warden
-      # The unsigned Windows build. Once SignPath Foundation approves the project, a signing step
-      # (signpath/github-action-submit-signing-request) is added here and the signed warden.exe is
-      # what gets released.
+      # The Windows build is not code-signed (SignPath Foundation asks for an established project;
+      # see docs/code-signing-policy.md). To make unsigned downloads checkable, GitHub records
+      # which commit and workflow built each file (a build provenance attestation). Anyone can
+      # check a download with: gh attestation verify warden.exe --repo palsforge/Warden
+      - name: Attest build provenance
+        if: ${{ startsWith(github.server_url, 'https://github.com') && github.ref_type == 'tag' }}
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            dist/warden.exe
+            dist/warden-linux-amd64
       - uses: actions/upload-artifact@v4
         id: upload-unsigned
         if: ${{ startsWith(github.server_url, 'https://github.com') }}
@@ -75,6 +87,15 @@ jobs:
           cd dist && sha256sum warden.exe warden-linux-amd64 > SHA256SUMS && cd ..
           VER="${GITHUB_REF_NAME#v}"
           awk -v v="## $VER" '$0 ~ "^## " {p = ($0 ~ v)} p' CHANGELOG.md > notes.md
+          {
+            echo
+            echo "### Check your download"
+            echo
+            echo "These files are not code-signed, so Windows may warn about an unknown publisher on"
+            echo "first run. To check that a file is the one this repository built, compare its SHA-256"
+            echo "with \`SHA256SUMS\`, or run \`gh attestation verify warden.exe --repo ${GITHUB_REPOSITORY}\`."
+            echo "Steps: https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/verify-download.md"
+          } >> notes.md
           PRE=""; case "$VER" in *-*) PRE="--prerelease";; esac
           gh release create "$GITHUB_REF_NAME" dist/warden.exe dist/warden-linux-amd64 dist/SHA256SUMS \
             --draft $PRE --title "Palsforge Warden $VER" --notes-file notes.md

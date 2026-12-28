@@ -4,7 +4,7 @@ A free, open-source admin panel for **Palworld dedicated servers**, from the peo
 [Palsforge](https://palsforge.com) community server.
 
 > **Status: 1.0.** It runs a live community server. Windows builds aren't
-> code-signed yet (see below). What's in 1.0 and what isn't: [CHANGELOG.md](CHANGELOG.md).
+> code-signed (see below). What's in 1.0 and what isn't: [CHANGELOG.md](CHANGELOG.md).
 
 ![The dashboard of a live server](docs/img/dashboard.png)
 
@@ -186,11 +186,12 @@ See [docs/design.md](docs/design.md) for the design and its status, and
 
 ## Signing and privacy
 
-Windows builds are not code-signed yet: SignPath Foundation's free programme asks for an
-established project first, so signing comes later (see [the code signing policy](docs/code-signing-policy.md)).
-Until then Windows SmartScreen shows a warning ("More info" → "Run anyway"), and Smart App
-Control, where it's turned on, blocks the program. Each release lists SHA-256 checksums of its
-files. Warden sends nothing anywhere unless you configure it to. (With "update soon" on, it reads
+Windows builds are not code-signed: SignPath Foundation's free programme asks for an
+established project first, and we don't qualify yet (see [the code signing policy](docs/code-signing-policy.md)).
+Until that changes, Windows SmartScreen shows a warning ("More info" → "Run anyway"), and Smart App
+Control, where it's turned on, blocks the program. Every release lists SHA-256 checksums of its
+files and, from the first release built after they were added, a build provenance attestation from
+GitHub. [Check your download](docs/verify-download.md) shows how to verify both. Warden sends nothing anywhere unless you configure it to. (With "update soon" on, it reads
 Steam's public news feed for Palworld and asks Steam for the newest server build; no identifiers
 are sent.)
 

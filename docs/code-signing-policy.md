@@ -1,9 +1,11 @@
 # Code signing policy
 
-Windows builds of Palsforge Warden are **not signed yet**. SignPath Foundation's free programme
-for open-source projects asked us to reapply once the project is better established (November
-2026). Until a signing route is in place, each release lists the SHA-256 checksums of its files,
-built by this repository's GitHub Actions workflow. The rules below apply as soon as signing starts.
+Windows builds of Palsforge Warden are **not signed**. SignPath Foundation's free programme for
+open-source projects asks for an established project (downloads, stars, a track record), and Warden
+doesn't qualify yet. We aren't promising a date. Until a signing route is in place, each release
+includes the SHA-256 checksums of its files and a GitHub build provenance attestation, built by this
+repository's GitHub Actions workflow. [Check your download](verify-download.md) explains how to verify
+both. The rules below apply as soon as signing starts.
 
 ## What is signed
 

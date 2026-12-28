@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Easier to trust an unsigned download.** Each GitHub release now carries a build provenance
+  attestation (proof of which commit and workflow built each file) alongside the SHA-256 checksums,
+  and the release notes say how to check them. New guide: [Check your download](docs/verify-download.md).
+  The code signing policy and README now say plainly that Warden isn't signed and why.
 - **Add Warden to your phone's home screen.** The panel now has an icon and opens full-screen
   (Share → Add to Home Screen on an iPhone, menu → Install app on Android).
 

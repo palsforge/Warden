@@ -174,7 +174,7 @@ What Warden does with them:
 | Web panel | **Svelte** (built to static files embedded in the program) | Fast and small on phones; no Node.js needed on the server |
 | Local data | **SQLite** (history, players seen, audit log, settings of Warden itself) | One file, easy to back up |
 | Local window | The same panel in a native WebView2 window opened by `warden.exe desktop` (github.com/jchv/go-webview2: pure Go, no C compiler, MIT), with a tray icon (fyne.io/systray). **Built**: see [desktop.md](desktop.md) | One program, no browser needed on the server machine |
-| Releases | GitHub Releases, signed; a download page on palsforge.com | Free and transparent |
+| Releases | GitHub Releases: unsigned, with SHA-256 checksums and build attestations; a download page on palsforge.com | Free and transparent |
 
 Alternative considered: Python (faster for us to write, but admins would need Python installed or
 a large bundled runtime) and Node.js (the RNZ01 panel's route; same runtime problem).
