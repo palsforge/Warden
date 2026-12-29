@@ -19,7 +19,7 @@
 - **`warden passwd <name>`** sets a new password for an account from the machine's own command line,
   for an owner who has forgotten theirs (before, the only way back in was making a second owner
   account). `-no-2fa` also turns off the account's two-step sign-in, for a lost authenticator. It is
-  written to the audit log, and sign-ins already open in that Warden end.
+  written to the audit log. A sign-in already open in a browser lasts until it ends or you sign out.
 - **"A backup is much smaller than usual."** When a new data backup comes out under half the
   typical size of the ones before it (the middle of the last seven), Warden says so on the Backups
   page and sends one alert, and keeps the last normal-sized backup from being pruned. That is
