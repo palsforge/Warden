@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (1.1.0)
+## 1.1.0 (2026-12-28)
 
 - **One Warden for several game servers.** Add each extra server in Settings ("Add a server") or
   with `warden servers add`; a picker at the top of the panel switches between them. Each server
