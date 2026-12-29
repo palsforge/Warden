@@ -3,8 +3,8 @@
 A free, open-source admin panel for **Palworld dedicated servers**, from the people behind the
 [Palsforge](https://palsforge.com) community server.
 
-> **Status: 1.0.** It runs a live community server. Windows builds aren't
-> code-signed (see below). What's in 1.0 and what isn't: [CHANGELOG.md](CHANGELOG.md).
+> **Status: 1.1.** Windows builds aren't code-signed (see below). What's new in 1.1:
+> [CHANGELOG.md](CHANGELOG.md).
 
 ![The dashboard of a live server](docs/img/dashboard.png)
 
@@ -14,7 +14,7 @@ internet, and Palworld's admin password never leaves the server.
 
 ## Warden and PalDefender
 
-[PalDefender](https://ultimeit.github.io/PalDefender/) is a separate anti-cheat and admin plugin for
+[PalDefender](https://zvendson.github.io/PalDefender/) is a separate anti-cheat and admin plugin for
 Palworld servers, made by someone else. Warden doesn't include it and doesn't replace it. Warden is a
 complete admin tool without it, and turns on more when it finds it.
 
