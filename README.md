@@ -42,6 +42,9 @@ On Linux and Docker the PalDefender extras stay off and everything in the "On it
 - **Move a character to another login:** for a player who changed platform (Steam to PlayStation, or
   back). An admin picks the new login and checks a preview; Warden stops the server safely, backs up,
   moves the character, checks the result and starts the server again. Undo puts it back.
+  The uncovered map (fog of war) can't be moved: the game keeps it on the player's own PC or console,
+  not on the server, so the map shows only what that device had already uncovered. Fast travel
+  points are kept by the server and do move.
 - **A nightly routine that can't strand your players:** in-game warnings, save, stop, back up,
   update through SteamCMD, start, and a health check. Whatever fails, the server is started again,
   and the run's report says what happened.
